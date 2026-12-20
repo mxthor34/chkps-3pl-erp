@@ -33,6 +33,7 @@
     <div id="lmsg" class="msg" style="display:none"></div>
   </div>
   <div id="app" style="display:none">
+    <p class="muted" id="whoami" style="margin:0 0 8px"></p>
     <nav>
       <button data-tab="inventory" class="active">Inventory</button>
       <button data-tab="cyclecount">Cycle Count</button>
@@ -55,9 +56,10 @@
   const lmsg=document.getElementById('lmsg');
 
   document.getElementById('loginBtn').onclick=async()=>{
-    const {error}=await sb.auth.signInWithPassword({email:document.getElementById('email').value,password:document.getElementById('password').value});
+    const {error,data}=await sb.auth.signInWithPassword({email:document.getElementById('email').value,password:document.getElementById('password').value});
     if(error){lmsg.textContent=error.message;lmsg.className='msg err';lmsg.style.display='block';return;}
     loginCard.style.display='none'; app.style.display='block';
+    document.getElementById('whoami').textContent='Logged in as: '+(data.user?.email||'');
     await loadTab('inventory');
   };
   document.getElementById('logoutBtn').onclick=async()=>{ await sb.auth.signOut(); app.style.display='none'; loginCard.style.display='block'; };
@@ -263,7 +265,7 @@
   // ---------- Receiving (link) ----------
   // (Receiving is handled by web/receive PWA.)
 
-  (async()=>{ if(sb){const {data:{session}}=await sb.auth.getSession(); if(session){loginCard.style.display='none';app.style.display='block';await loadTab('inventory');}} })();
+  (async()=>{ if(sb){const {data:{session}}=await sb.auth.getSession(); if(session){loginCard.style.display='none';app.style.display='block';document.getElementById('whoami').textContent='Logged in as: '+(session.user?.email||'');await loadTab('inventory');}} })();
   </script>
 </body>
 </html>
