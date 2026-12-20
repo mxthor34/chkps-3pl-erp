@@ -70,7 +70,7 @@ declare
   v_actor text;
 begin
   if not (public.is_chkps_staff() or public.can_drive_chkps()) then raise exception 'NOT_AUTHORIZED'; end if;
-  if p_status not in ('delivered','failed','returned') then raise exception 'INVALID_STATUS'; end if;
+  if p_status not in ('delivered','shipped','failed','returned') then raise exception 'INVALID_STATUS'; end if;
 
   select * into v_stop from public.delivery_stops where id = p_stop_id;
   if not found then raise exception 'STOP_NOT_FOUND'; end if;
@@ -99,6 +99,16 @@ begin
   if p_status = 'delivered' and v_stop.shipment_id is not null then
     update public.shipments set shipped_at = coalesce(shipped_at, now()) where id = v_stop.shipment_id;
     update public.orders set status = 'delivered', updated_at = now()
+     where id = (select order_id from public.shipments where id = v_stop.shipment_id)
+       and status in ('new', 'packed');
+  end if;
+
+  -- On shipped (carrier handoff), mark order shipped
+  if p_status = 'shipped' and v_stop.shipment_id is not null then
+    update public.shipments set shipped_at = coalesce(shipped_at, now()),
+                                carrier = coalesce(nullif(p_driver_notes,''), carrier)
+      where id = v_stop.shipment_id;
+    update public.orders set status = 'shipped', updated_at = now()
      where id = (select order_id from public.shipments where id = v_stop.shipment_id)
        and status in ('new', 'packed');
   end if;

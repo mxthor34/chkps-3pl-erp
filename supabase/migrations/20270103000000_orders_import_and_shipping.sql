@@ -269,7 +269,10 @@ begin
      where id = v_ol.id;
   end loop;
 
-  update public.orders set status = 'shipped', updated_at = now() where id = p_order_id;
+  -- Do not finalize status here: final 'shipped'/'delivered' is confirmed
+  -- later (driver on route, or carrier handoff). Keep order 'packed'.
+  update public.orders set status = 'packed', updated_at = now()
+   where id = p_order_id and status in ('new', 'packed');
 
   return jsonb_build_object('shipment_id', v_shipment_id, 'order_id', p_order_id);
 end;
