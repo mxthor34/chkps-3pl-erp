@@ -10,14 +10,16 @@
     nav button{margin-right:6px;padding:8px 12px;border:1px solid #ccc;background:#fff;border-radius:6px;cursor:pointer}
     nav button.active{background:#2563eb;color:#fff;border-color:#2563eb}
     .card{background:#fff;border-radius:8px;padding:16px;margin-top:12px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
-    table{width:100%;border-collapse:collapse;font-size:.9rem}
-    th,td{padding:6px;border-bottom:1px solid #eee;text-align:left}
+    table{width:100%;border-collapse:collapse;font-size:.85rem}
+    th,td{padding:6px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
     .muted{color:#666;font-size:.85rem}
     label{display:block;margin:8px 0 4px;font-size:.85rem;font-weight:600}
     input,select{width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;font-size:1rem}
     button.primary{background:#2563eb;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-size:1rem;margin-top:12px;cursor:pointer}
+    button.small{background:#2563eb;color:#fff;border:none;padding:4px 8px;border-radius:4px;font-size:.8rem;cursor:pointer}
     .msg{padding:8px;border-radius:6px;margin-top:8px;font-size:.9rem}
     .ok{background:#dcfce7;color:#166534}.err{background:#fee2e2;color:#991b1b}
+    .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.75rem;background:#e5e7eb}
   </style>
 </head>
 <body>
@@ -32,11 +34,13 @@
   <div class="card" id="content">Loading…</div>
   <script src="config.js" onerror="console.warn('config.js missing')"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5/papaparse.min.js"></script>
   <script>
   const cfg = window.CHKPS_CONFIG || {};
   const sb = cfg.SUPABASE_URL ? supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
   const content = document.getElementById('content');
 
+  // ---------- Inventory ----------
   async function loadInventory(){
     if(!sb){content.textContent='Configuration missing';return;}
     const {data,error}=await sb.from('inventory_on_hand').select('*').order('client_name').order('sku');
@@ -48,6 +52,7 @@
     content.innerHTML=html;
   }
 
+  // ---------- Cycle Count ----------
   async function loadCycleCountForm(){
     if(!sb){content.textContent='Configuration missing';return;}
     const {data:clients}=await sb.from('clients').select('id,name,code').order('name');
@@ -88,11 +93,110 @@
     };
   }
 
+  // ---------- Orders ----------
+  let parsedCsvRows = null;
+  async function loadOrders(){
+    if(!sb){content.textContent='Configuration missing';return;}
+    const {data:orders,error}=await sb.from('orders').select('id,order_no,status,requested_ship_date,ship_to_name,ship_to_address,source,client_id,clients(name)').order('created_at',{ascending:false}).limit(50);
+    if(error){content.innerHTML='<p class="err">'+error.message+'</p>';return;}
+    let html='<div style="margin-bottom:12px"><input type="file" id="csvfile" accept=".csv"> <button class="small" id="previewBtn">Preview CSV</button> <button class="small" id="importBtn" style="display:none">Import</button></div>';
+    html+='<div id="csvmsg" class="msg" style="display:none"></div>';
+    html+='<div id="csvpreview"></div>';
+    html+='<h3>Orders</h3>';
+    if(!(orders||[]).length){ html+='<p class="muted">No orders yet.</p>'; content.innerHTML=html; wireCsv(); return; }
+    // fetch lines for all orders
+    const ids=orders.map(o=>o.id);
+    const {data:lines}=await sb.from('order_lines').select('id,order_id,qty_requested,qty_packed,status,products(sku,name)').in('order_id',ids);
+    const byOrder={};
+    (lines||[]).forEach(l=>{ (byOrder[l.order_id]=byOrder[l.order_id]||[]).push(l); });
+    html+='<table><tr><th>Client</th><th>Order #</th><th>Status</th><th>Ship date</th><th>Lines</th><th>Actions</th></tr>';
+    orders.forEach(o=>{
+      const ls=byOrder[o.id]||[];
+      const linesHtml=ls.map(l=>`${l.products?.sku||''} x${l.qty_requested} (packed ${l.qty_packed}) <span class="badge">${l.status}</span>`).join('<br>');
+      const canShip = ls.length && ls.every(l=>l.status==='packed' || l.status==='shipped');
+      const actions = [];
+      if(o.status!=='shipped' && o.status!=='delivered' && o.status!=='cancelled'){
+        actions.push(`<button class="small" data-ship="${o.id}">Ship</button>`);
+      }
+      html+=`<tr><td>${o.clients?.name||''}</td><td>${o.order_no}</td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${linesHtml}</td><td>${actions.join(' ')}</td></tr>`;
+      // packing inputs row
+      html+=`<tr><td colspan="6"><div style="padding:4px 0">`;
+      ls.forEach(l=>{
+        if(l.status!=='shipped'){
+          html+=`<span style="margin-right:8px">${l.products?.sku}: <input type="number" step="0.01" style="width:70px" data-packline="${l.id}" value="${l.qty_packed}"> <button class="small" data-packbtn="${l.id}">Pack</button></span>`;
+        }
+      });
+      html+=`</div></td></tr>`;
+    });
+    html+='</table>';
+    content.innerHTML=html;
+    wireCsv();
+    // wire pack buttons
+    content.querySelectorAll('[data-packbtn]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const lid=btn.dataset.packbtn;
+        const inp=content.querySelector(`[data-packline="${lid}"]`);
+        const {error}=await sb.rpc('pack_order_line',{p_order_line_id:lid, p_qty_packed:parseFloat(inp.value)});
+        if(error){alert(error.message);return;}
+        await loadOrders();
+      };
+    });
+    // wire ship buttons
+    content.querySelectorAll('[data-ship]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const oid=btn.dataset.ship;
+        const {data:ols}=await sb.from('order_lines').select('id,qty_packed,qty_requested').eq('order_id',oid);
+        const lines=(ols||[]).map(l=>({order_line_id:l.id, qty:l.qty_packed>0?l.qty_packed:l.qty_requested}));
+        const carrier=prompt('Carrier (optional)')||'';
+        const tracking=prompt('Tracking (optional)')||'';
+        const {data,error}=await sb.rpc('ship_order',{p_order_id:oid, p_carrier:carrier, p_tracking:tracking, p_lines:lines});
+        if(error){alert(error.message);return;}
+        alert('Shipped. Shipment '+data.shipment_id);
+        await loadOrders();
+      };
+    });
+  }
+
+  function wireCsv(){
+    const previewBtn=document.getElementById('previewBtn');
+    const importBtn=document.getElementById('importBtn');
+    const fileInput=document.getElementById('csvfile');
+    if(!previewBtn) return;
+    previewBtn.onclick=()=>{
+      const f=fileInput.files[0];
+      if(!f){alert('Choose a CSV file');return;}
+      Papa.parse(f,{header:true,skipEmptyLines:true,complete:(res)=>{
+        parsedCsvRows=res.data;
+        const preview=document.getElementById('csvpreview');
+        let html='<table><tr>'+Object.keys(res.data[0]||{}).map(h=>`<th>${h}</th>`).join('')+'</tr>';
+        res.data.slice(0,10).forEach(r=>{html+='<tr>'+Object.keys(r).map(k=>`<td>${r[k]}</td>`).join('')+'</tr>';});
+        html+='</table>';
+        if(res.data.length>10) html+=`<p class="muted">... ${res.data.length} rows total</p>`;
+        preview.innerHTML=html;
+        importBtn.style.display='inline-block';
+      }});
+    };
+    importBtn.onclick=async()=>{
+      if(!parsedCsvRows){alert('Preview first');return;}
+      const msg=document.getElementById('csvmsg');
+      const {data,error}=await sb.rpc('import_orders_csv',{p_rows:parsedCsvRows});
+      if(error){msg.textContent=error.message;msg.className='msg err';msg.style.display='block';return;}
+      msg.textContent=`Imported ${data.created} order(s), skipped ${data.skipped}.`+(data.errors&&data.errors.length? ' Errors: '+JSON.stringify(data.errors):'');
+      msg.className=data.errors&&data.errors.length?'msg err':'msg ok';
+      msg.style.display='block';
+      parsedCsvRows=null;
+      document.getElementById('csvpreview').innerHTML='';
+      importBtn.style.display='none';
+      await loadOrders();
+    };
+  }
+
   document.querySelectorAll('nav button').forEach(b=>{
     b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');
       const t=b.dataset.tab;
       if(t==='inventory') loadInventory();
       else if(t==='cyclecount') loadCycleCountForm();
+      else if(t==='orders') loadOrders();
       else content.innerHTML='<p class="muted">'+t+' module coming soon.</p>';
     };
   });
