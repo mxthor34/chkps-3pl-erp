@@ -44,8 +44,11 @@ flowchart LR
 - `web/receive/` — staff receiving PWA (offline queue, like RBF PWA).
 - `web/staff/` — staff dashboard (inventory, orders, packing, delivery, reports).
 - `web/customer/` — (later) client portal for order submission.
-- `supabase/` — migrations, RLS, RPCs, edge functions.
-- `docker/` — compose for local dev, optional label agent, and host migration.
+- `supabase/` — migrations, RLS, RPCs, edge functions, seed, and `selfhost/`
+  (portable Supabase stack: compose + .env).
+- `docker/` — compose serving the static web apps locally.
+- Backend is **self-hosted Supabase** (podman/docker compose). Studio at
+  http://localhost:8000 (basic auth from .env). API at http://localhost:8000.
 
 ## Modules (base skeleton)
 
