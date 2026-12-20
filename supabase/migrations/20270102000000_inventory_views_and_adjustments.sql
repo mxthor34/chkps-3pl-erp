@@ -112,7 +112,7 @@ $$;
 
 revoke all on function public.current_on_hand(uuid,uuid,uuid,uuid) from public, anon;
 revoke all on function public.record_cycle_count(uuid,uuid,uuid,uuid,numeric,text) from public, anon;
-grant execute on function public.current_on_hand(uuid,uuid,uuid,uuid) to authenticated;
+grant execute on function public.current_on_hand(uuid,uuid,uuid,uuid) to anon, authenticated;
 grant execute on function public.record_cycle_count(uuid,uuid,uuid,uuid,numeric,text) to authenticated;
 grant execute on function public.current_on_hand(uuid,uuid,uuid,uuid) to service_role;
 grant execute on function public.record_cycle_count(uuid,uuid,uuid,uuid,numeric,text) to service_role;

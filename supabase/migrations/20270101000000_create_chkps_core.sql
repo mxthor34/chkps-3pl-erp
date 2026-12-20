@@ -473,12 +473,12 @@ revoke all on function public.block_chkps_mutation() from public, anon;
 revoke all on function public.log_receiving_event() from public, anon;
 revoke all on function public.handle_receiving_line() from public, anon;
 
-grant execute on function public.is_chkps_staff() to authenticated;
-grant execute on function public.is_chkps_admin() to authenticated;
-grant execute on function public.can_write_chkps() to authenticated;
-grant execute on function public.can_drive_chkps() to authenticated;
-grant execute on function public.current_client_id() to authenticated;
-grant execute on function public.is_chkps_client() to authenticated;
+grant execute on function public.is_chkps_staff() to anon, authenticated;
+grant execute on function public.is_chkps_admin() to anon, authenticated;
+grant execute on function public.can_write_chkps() to anon, authenticated;
+grant execute on function public.can_drive_chkps() to anon, authenticated;
+grant execute on function public.current_client_id() to anon, authenticated;
+grant execute on function public.is_chkps_client() to anon, authenticated;
 
 -- --------------------------------------------------------------- grants
 -- Supabase roles need table privileges; RLS is the real access boundary.
