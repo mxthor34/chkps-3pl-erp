@@ -59,7 +59,7 @@
       if(s.status==='pending'){
         html+=`<br><label>Photo proof</label><input type="file" accept="image/*" data-file="${s.id}"><label>Notes</label><textarea data-notes="${s.id}" rows="2"></textarea><br>
         <button data-del="${s.id}">Mark delivered</button>
-        <button data-ship="${s.id}" style="background:#059669">Mark shipped (carrier)</button>
+        <button data-ship="${s.id}" style="background:#059669">Mark shipped (dropped at UPS)</button>
         <button class="danger" data-fail="${s.id}">Mark failed/returned</button>`;
       }
       if(s.proof_url) html+=`<br><a href="${s.proof_url}" target="_blank">View proof</a>`;
