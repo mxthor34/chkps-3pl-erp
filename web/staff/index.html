@@ -350,10 +350,15 @@
       const msg=document.getElementById('rd_msg');
       msg.textContent='Geocoding & optimizing…'; msg.className='msg ok'; msg.style.display='block';
       try {
-        // fetch shipment+order details
-        const {data:shipments}=await sb.from('shipments').select('id,orders(id,ship_to_address,ship_to_lat,ship_to_lon)').in('id',ids);
-        // geocode missing coords
-        for(const sh of (shipments||[])){
+        // fetch shipment+order details (include carrier to distinguish shipping vs delivery)
+        const {data:shipments}=await sb.from('shipments').select('id,carrier,orders(id,ship_to_address,ship_to_lat,ship_to_lon)').in('id',ids);
+        // split: shipping (carrier != CHKPS Route) are front-loaded and NOT address-optimized
+        // delivery (CHKPS Route) get optimized by address
+        const shippingStops=(shipments||[]).filter(sh=>sh.carrier && sh.carrier!=='CHKPS Route');
+        const deliveryStops=(shipments||[]).filter(sh=>!sh.carrier || sh.carrier==='CHKPS Route');
+
+        // geocode missing coords for delivery stops only
+        for(const sh of deliveryStops){
           const o=sh.orders;
           if(o && (o.ship_to_lat==null || o.ship_to_lon==null) && o.ship_to_address){
             try {
@@ -369,26 +374,27 @@
             await new Promise(res=>setTimeout(res,300));
           }
         }
-        // build coord list; shipments without coords go last in original order
-        const ordered=shipments||[];
-        const withCoords=ordered.filter(sh=>sh.orders?.ship_to_lat!=null && sh.orders?.ship_to_lon!=null);
-        const withoutCoords=ordered.filter(sh=>!(sh.orders?.ship_to_lat!=null && sh.orders?.ship_to_lon!=null));
-        if(withCoords.length<2){
-          msg.textContent='Need at least 2 geocoded addresses to optimize. Building manual route.'; msg.className='msg err'; msg.style.display='block';
-          return;
+
+        // optimize delivery stops
+        const withCoords=deliveryStops.filter(sh=>sh.orders?.ship_to_lat!=null && sh.orders?.ship_to_lon!=null);
+        const withoutCoords=deliveryStops.filter(sh=>!(sh.orders?.ship_to_lat!=null && sh.orders?.ship_to_lon!=null));
+        let optimizedDeliveryIds=[];
+        if(withCoords.length>=2){
+          const coords=withCoords.map(sh=>`${sh.orders.ship_to_lon},${sh.orders.ship_to_lat}`).join(';');
+          const url=`https://router.project-osrm.org/trip/v1/driving/${coords}?source=first&roundtrip=false&steps=false&geometries=geojson`;
+          const tr=await fetch(url);
+          const tj=await tr.json();
+          if(!tj || tj.code!=='Ok'){ throw new Error('OSRM optimization failed: '+(tj?.message||tj?.code)); }
+          const wps=tj.waypoints||[];
+          optimizedDeliveryIds=wps.map((w,i)=>({inputIdx:i, optIdx:w.waypoint_index})).sort((a,b)=>a.optIdx-b.optIdx).map(x=>withCoords[x.inputIdx].id);
+        } else {
+          optimizedDeliveryIds=withCoords.map(sh=>sh.id);
         }
-        const coords=withCoords.map(sh=>`${sh.orders.ship_to_lon},${sh.orders.ship_to_lat}`).join(';');
-        const url=`https://router.project-osrm.org/trip/v1/driving/${coords}?source=first&roundtrip=false&steps=false&geometries=geojson`;
-        const tr=await fetch(url);
-        const tj=await tr.json();
-        if(!tj || tj.code!=='Ok'){ throw new Error('OSRM optimization failed: '+(tj?.message||tj?.code)); }
-        // tj.waypoints has waypoint_index mapping to original order
-        const wps=tj.waypoints||[];
-        // sort waypoints by trips[0].legs order? OSRM trip returns waypoints with waypoint_index = input index; 
-        // The optimized order is given by waypoint_index sorted by... Actually OSRM Trip response: waypoints array in INPUT order, each has 'waypoint_index' = position in optimized trip.
-        const optOrder = wps.map((w,i)=>({inputIdx:i, optIdx:w.waypoint_index})).sort((a,b)=>a.optIdx-b.optIdx).map(x=>withCoords[x.inputIdx].id);
-        const finalIds=[...optOrder, ...withoutCoords.map(sh=>sh.id)];
+        const finalDeliveryIds=[...optimizedDeliveryIds, ...withoutCoords.map(sh=>sh.id)];
+        // shipping stops first (front-loaded, dropped at UPS), then optimized delivery stops
+        const finalIds=[...shippingStops.map(sh=>sh.id), ...finalDeliveryIds];
         const {data,error}=await sb.rpc('build_delivery_route',{p_route_date:document.getElementById('rd_date').value, p_driver:document.getElementById('rd_driver').value, p_shipment_ids:finalIds});
+
         if(error){msg.textContent=error.message;msg.className='msg err';msg.style.display='block';return;}
         msg.textContent='Optimized route built with '+data.stops+' stops. ID: '+data.route_id;
         msg.className='msg ok'; msg.style.display='block';
