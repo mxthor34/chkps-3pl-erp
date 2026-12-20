@@ -317,7 +317,8 @@
       html+='<table><tr><th></th><th>Client</th><th>Order</th><th>Ship to</th><th>Carrier/Tracking</th><th>Shipped</th></tr>';
       avail.forEach(s=>{ const shipTo=[s.orders?.ship_to_name,s.orders?.ship_to_address,s.orders?.contact_phone].filter(Boolean).join(' — '); html+=`<tr><td><input type="checkbox" class="rd_chk" value="${s.id}"></td><td>${s.clients?.name||''}</td><td>${s.orders?.order_no||''}</td><td>${shipTo}</td><td>${s.carrier||''} ${s.tracking||''}</td><td>${s.shipped_at?new Date(s.shipped_at).toLocaleString():''}</td></tr>`; });
       html+='</table>';
-      html+='<button class="primary" id="rd_build">Build route</button>';
+      html+='<button class="primary" id="rd_build">Build route (manual order)</button>';
+    html+='<button class="primary" id="rd_optimize" style="background:#059669">Optimize & build route</button>';
     }
     html+='<h3 style="margin-top:16px">Existing routes</h3>';
     const {data:routes}=await sb.from('delivery_routes').select('id,route_date,driver,status').order('route_date',{ascending:false}).limit(20);
@@ -341,6 +342,60 @@
     content.querySelectorAll('[data-route]').forEach(btn=>{
       btn.onclick=async()=>{ const {error}=await sb.rpc('complete_delivery_route',{p_route_id:btn.dataset.route}); if(error){alert(error.message);return;} await loadDelivery(); };
     });
+
+    const optBtn=document.getElementById('rd_optimize');
+    if(optBtn) optBtn.onclick=async()=>{
+      const ids=[...content.querySelectorAll('.rd_chk:checked')].map(c=>c.value);
+      if(!ids.length){alert('Select at least one shipment');return;}
+      const msg=document.getElementById('rd_msg');
+      msg.textContent='Geocoding & optimizing…'; msg.className='msg ok'; msg.style.display='block';
+      try {
+        // fetch shipment+order details
+        const {data:shipments}=await sb.from('shipments').select('id,orders(id,ship_to_address,ship_to_lat,ship_to_lon)').in('id',ids);
+        // geocode missing coords
+        for(const sh of (shipments||[])){
+          const o=sh.orders;
+          if(o && (o.ship_to_lat==null || o.ship_to_lon==null) && o.ship_to_address){
+            try {
+              const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(o.ship_to_address),{headers:{'Accept-Language':'en'}});
+              const j=await r.json();
+              if(j && j[0]){
+                const lat=parseFloat(j[0].lat), lon=parseFloat(j[0].lon);
+                await sb.from('orders').update({ship_to_lat:lat,ship_to_lon:lon}).eq('id',o.id);
+                o.ship_to_lat=lat; o.ship_to_lon=lon;
+              }
+            } catch(e){}
+            await new Promise(res=>setTimeout(res,1100)); // nominatim rate limit
+          }
+        }
+        // build coord list; shipments without coords go last in original order
+        const ordered=shipments||[];
+        const withCoords=ordered.filter(sh=>sh.orders?.ship_to_lat!=null && sh.orders?.ship_to_lon!=null);
+        const withoutCoords=ordered.filter(sh=>!(sh.orders?.ship_to_lat!=null && sh.orders?.ship_to_lon!=null));
+        if(withCoords.length<2){
+          msg.textContent='Need at least 2 geocoded addresses to optimize. Building manual route.'; msg.className='msg err'; msg.style.display='block';
+          return;
+        }
+        const coords=withCoords.map(sh=>`${sh.orders.ship_to_lon},${sh.orders.ship_to_lat}`).join(';');
+        const url=`https://router.project-osrm.org/trip/v1/driving/${coords}?source=first&roundtrip=false&steps=false&geometries=geojson`;
+        const tr=await fetch(url);
+        const tj=await tr.json();
+        if(!tj || tj.code!=='Ok'){ throw new Error('OSRM optimization failed: '+(tj?.message||tj?.code)); }
+        // tj.waypoints has waypoint_index mapping to original order
+        const wps=tj.waypoints||[];
+        // sort waypoints by trips[0].legs order? OSRM trip returns waypoints with waypoint_index = input index; 
+        // The optimized order is given by waypoint_index sorted by... Actually OSRM Trip response: waypoints array in INPUT order, each has 'waypoint_index' = position in optimized trip.
+        const optOrder = wps.map((w,i)=>({inputIdx:i, optIdx:w.waypoint_index})).sort((a,b)=>a.optIdx-b.optIdx).map(x=>withCoords[x.inputIdx].id);
+        const finalIds=[...optOrder, ...withoutCoords.map(sh=>sh.id)];
+        const {data,error}=await sb.rpc('build_delivery_route',{p_route_date:document.getElementById('rd_date').value, p_driver:document.getElementById('rd_driver').value, p_shipment_ids:finalIds});
+        if(error){msg.textContent=error.message;msg.className='msg err';msg.style.display='block';return;}
+        msg.textContent='Optimized route built with '+data.stops+' stops. ID: '+data.route_id;
+        msg.className='msg ok'; msg.style.display='block';
+        await loadDelivery();
+      } catch(e){
+        msg.textContent='Optimization error: '+e.message; msg.className='msg err'; msg.style.display='block';
+      }
+    };
   }
 
   // ---------- Receiving (link) ----------
