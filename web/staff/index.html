@@ -163,7 +163,7 @@
         html+=`<button class="small" data-load-del="${o.id}">Load for Delivery</button>`;
         html+=`<button class="small" data-load-ship="${o.id}">Load for Shipping</button>`;
       } else if(loadedIds.has(o.id)){
-        html+=`<span class="muted" style="font-size:.8rem">Loaded (shipment created)</span>`;
+        html+=`<span class="muted" style="font-size:.8rem">Loaded</span>`;
       }
       html+=`</div></td></tr>`;
     });
