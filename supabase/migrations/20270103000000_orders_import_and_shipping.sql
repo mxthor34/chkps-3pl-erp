@@ -248,6 +248,15 @@ begin
               limit 1) sl;
     end if;
 
+    if v_lot_id is null and not p_override then raise exception 'INSUFFICIENT_STOCK'; end if;
+    if v_lot_id is null and p_override then
+      select lot_id into v_lot_id
+        from public.stock_ledger
+        where client_id = v_order.client_id and product_id = v_ol.product_id
+        group by lot_id
+        order by min(created_at)
+        limit 1;
+    end if;
     if v_lot_id is null then raise exception 'INSUFFICIENT_STOCK'; end if;
 
     v_on_hand := public.current_on_hand(v_order.client_id, v_ol.product_id, v_lot_id, null);
