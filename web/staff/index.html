@@ -58,6 +58,8 @@
   document.getElementById('loginBtn').onclick=async()=>{
     const {error,data}=await sb.auth.signInWithPassword({email:document.getElementById('email').value,password:document.getElementById('password').value});
     if(error){lmsg.textContent=error.message;lmsg.className='msg err';lmsg.style.display='block';return;}
+    const {data:isStaff}=await sb.rpc('is_chkps_staff');
+    if(!isStaff){ await sb.auth.signOut(); lmsg.textContent='Staff account required. This login is not a staff user.'; lmsg.className='msg err'; lmsg.style.display='block'; return; }
     loginCard.style.display='none'; app.style.display='block';
     document.getElementById('whoami').textContent='Logged in as: '+(data.user?.email||'');
     await loadTab('inventory');
@@ -265,7 +267,7 @@
   // ---------- Receiving (link) ----------
   // (Receiving is handled by web/receive PWA.)
 
-  (async()=>{ if(sb){const {data:{session}}=await sb.auth.getSession(); if(session){loginCard.style.display='none';app.style.display='block';document.getElementById('whoami').textContent='Logged in as: '+(session.user?.email||'');await loadTab('inventory');}} })();
+  (async()=>{ if(sb){const {data:{session}}=await sb.auth.getSession(); if(session){const {data:isStaff}=await sb.rpc('is_chkps_staff'); if(!isStaff){ await sb.auth.signOut(); return; } loginCard.style.display='none';app.style.display='block';document.getElementById('whoami').textContent='Logged in as: '+(session.user?.email||'');await loadTab('inventory');}} })();
   </script>
 </body>
 </html>
