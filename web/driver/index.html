@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CHKPS Driver</title>
+  <style>
+    body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f5f5f5}
+    h1{font-size:1.2rem;margin:0 0 12px}
+    .card{background:#fff;border-radius:8px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+    label{display:block;margin:8px 0 4px;font-size:.85rem;font-weight:600}
+    input,select,textarea{width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;font-size:1rem}
+    button{background:#2563eb;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-size:1rem;margin-top:8px;cursor:pointer;margin-right:6px}
+    button.alt{background:#6b7280}
+    button.danger{background:#dc2626}
+    .msg{padding:8px;border-radius:6px;margin-top:8px;font-size:.9rem}
+    .ok{background:#dcfce7;color:#166534}.err{background:#fee2e2;color:#991b1b}
+    .stop{border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin-bottom:8px}
+    .stop.done{background:#f0fdf4}
+    .stop.failed{background:#fef2f2}
+  </style>
+</head>
+<body>
+  <h1>CHKPS Driver Check-off</h1>
+  <div class="card">
+    <label>Route</label>
+    <select id="routeSel"><option value="">Select route…</option></select>
+    <label>Driver name</label>
+    <input id="driverName" placeholder="Your name">
+  </div>
+  <div id="stops"></div>
+  <div id="msg" class="msg" style="display:none"></div>
+  <script src="config.js" onerror="console.warn('config.js missing')"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+  const cfg = window.CHKPS_CONFIG || {};
+  const sb = cfg.SUPABASE_URL ? supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
+  const stopsDiv=document.getElementById('stops');
+  const msg=document.getElementById('msg');
+  function show(t,cls){msg.textContent=t;msg.className='msg '+cls;msg.style.display='block';}
+
+  async function loadRoutes(){
+    if(!sb) return;
+    const {data}=await sb.from('delivery_routes').select('id,route_date,driver,status').order('route_date',{ascending:false}).limit(30);
+    const sel=document.getElementById('routeSel');
+    sel.innerHTML='<option value="">Select route…</option>';
+    (data||[]).forEach(r=>{ const o=document.createElement('option'); o.value=r.id; o.textContent=`${r.route_date} - ${r.driver||''} (${r.status})`; sel.appendChild(o); });
+  }
+
+  async function loadStops(){
+    const rid=document.getElementById('routeSel').value;
+    if(!rid){stopsDiv.innerHTML='';return;}
+    const {data,error}=await sb.from('delivery_stops').select('id,seq,status,proof_url,driver_notes,shipments(id,carrier,tracking,clients(name),orders(order_no))').eq('route_id',rid).order('seq');
+    if(error){stopsDiv.innerHTML='<p class="err">'+error.message+'</p>';return;}
+    let html='';
+    (data||[]).forEach(s=>{
+      const sh=s.shipments||{};
+      html+=`<div class="stop ${s.status}"><strong>#${s.seq} ${sh.clients?.name||''}</strong> — Order ${sh.orders?.order_no||''}<br><span class="muted">${sh.carrier||''} ${sh.tracking||''}</span><br>Status: <b>${s.status}</b>`;
+      if(s.status==='pending'){
+        html+=`<br><label>Photo proof</label><input type="file" accept="image/*" data-file="${s.id}"><label>Notes</label><textarea data-notes="${s.id}" rows="2"></textarea><br>
+        <button data-del="${s.id}">Mark delivered</button>
+        <button class="danger" data-fail="${s.id}">Mark failed/returned</button>`;
+      }
+      if(s.proof_url) html+=`<br><a href="${s.proof_url}" target="_blank">View proof</a>`;
+      if(s.driver_notes) html+=`<br><span class="muted">${s.driver_notes}</span>`;
+      html+='</div>';
+    });
+    stopsDiv.innerHTML=html;
+    // wire
+    stopsDiv.querySelectorAll('[data-del]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const sid=btn.dataset.del;
+        const fileInput=stopsDiv.querySelector(`[data-file="${sid}"]`);
+        const notes=stopsDiv.querySelector(`[data-notes="${sid}"]`).value;
+        let proofUrl='';
+        if(fileInput.files[0]){
+          const f=fileInput.files[0];
+          const path=`${rid}/${sid}-${Date.now()}.jpg`;
+          const {error:upErr}=await sb.storage.from('delivery-proofs').upload(path,f,{upsert:true});
+          if(upErr){show(upErr.message,'err');return;}
+          const {data:pub}=sb.storage.from('delivery-proofs').getPublicUrl(path);
+          proofUrl=pub.publicUrl;
+        }
+        const driver=document.getElementById('driverName').value;
+        const {error}=await sb.rpc('mark_delivery_stop',{p_stop_id:sid,p_status:'delivered',p_proof_url:proofUrl||null,p_driver_notes:notes||null,p_driver:driver||null});
+        if(error){show(error.message,'err');return;}
+        show('Marked delivered','ok');
+        await loadStops();
+      };
+    });
+    stopsDiv.querySelectorAll('[data-fail]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const sid=btn.dataset.fail;
+        const notes=stopsDiv.querySelector(`[data-notes="${sid}"]`).value;
+        const driver=document.getElementById('driverName').value;
+        const {error}=await sb.rpc('mark_delivery_stop',{p_stop_id:sid,p_status:'returned',p_proof_url:null,p_driver_notes:notes||null,p_driver:driver||null});
+        if(error){show(error.message,'err');return;}
+        show('Marked returned (stock reversed)','ok');
+        await loadStops();
+      };
+    });
+  }
+
+  document.getElementById('routeSel').onchange=loadStops;
+  loadRoutes();
+  </script>
+</body>
+</html>

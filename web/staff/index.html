@@ -191,12 +191,53 @@
     };
   }
 
+  // ---------- Delivery builder ----------
+  async function loadDelivery(){
+    if(!sb){content.textContent='Configuration missing';return;}
+    const {data:shipments}=await sb.from('shipments').select('id,shipped_at,carrier,tracking,clients(name),orders(order_no)').order('shipped_at',{ascending:false}).limit(50);
+    // filter out those already on a route
+    const {data:stops}=await sb.from('delivery_stops').select('shipment_id');
+    const used=new Set((stops||[]).map(s=>s.shipment_id));
+    const avail=(shipments||[]).filter(s=>!used.has(s.id));
+    let html='<h3>Build delivery route</h3>';
+    html+='<label>Route date</label><input type="date" id="rd_date" value="'+new Date().toISOString().slice(0,10)+'">';
+    html+='<label>Driver</label><input id="rd_driver" placeholder="Driver name">';
+    html+='<div id="rd_msg" class="msg" style="display:none"></div>';
+    if(!avail.length){ html+='<p class="muted">No unassigned shipped shipments.</p>'; content.innerHTML=html; return; }
+    html+='<table><tr><th></th><th>Client</th><th>Order</th><th>Carrier/Tracking</th><th>Shipped</th></tr>';
+    avail.forEach(s=>{ html+=`<tr><td><input type="checkbox" class="rd_chk" value="${s.id}"></td><td>${s.clients?.name||''}</td><td>${s.orders?.order_no||''}</td><td>${s.carrier||''} ${s.tracking||''}</td><td>${s.shipped_at?new Date(s.shipped_at).toLocaleString():''}</td></tr>`; });
+    html+='</table>';
+    html+='<button class="primary" id="rd_build">Build route</button>';
+    html+='<h3 style="margin-top:16px">Existing routes</h3>';
+    const {data:routes}=await sb.from('delivery_routes').select('id,route_date,driver,status').order('route_date',{ascending:false}).limit(20);
+    if(routes&&routes.length){
+      html+='<table><tr><th>Date</th><th>Driver</th><th>Status</th><th></th></tr>';
+      routes.forEach(r=>{ html+=`<tr><td>${r.route_date}</td><td>${r.driver||''}</td><td><span class="badge">${r.status}</span></td><td><button class="small" data-route="${r.id}">Complete</button></td></tr>`; });
+      html+='</table>';
+    } else { html+='<p class="muted">No routes yet.</p>'; }
+    content.innerHTML=html;
+    document.getElementById('rd_build').onclick=async()=>{
+      const ids=[...content.querySelectorAll('.rd_chk:checked')].map(c=>c.value);
+      if(!ids.length){alert('Select at least one shipment');return;}
+      const msg=document.getElementById('rd_msg');
+      const {data,error}=await sb.rpc('build_delivery_route',{p_route_date:document.getElementById('rd_date').value, p_driver:document.getElementById('rd_driver').value, p_shipment_ids:ids});
+      if(error){msg.textContent=error.message;msg.className='msg err';msg.style.display='block';return;}
+      msg.textContent='Route built with '+data.stops+' stops. ID: '+data.route_id;
+      msg.className='msg ok'; msg.style.display='block';
+      await loadDelivery();
+    };
+    content.querySelectorAll('[data-route]').forEach(btn=>{
+      btn.onclick=async()=>{ const {error}=await sb.rpc('complete_delivery_route',{p_route_id:btn.dataset.route}); if(error){alert(error.message);return;} await loadDelivery(); };
+    });
+  }
+
   document.querySelectorAll('nav button').forEach(b=>{
     b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');
       const t=b.dataset.tab;
       if(t==='inventory') loadInventory();
       else if(t==='cyclecount') loadCycleCountForm();
       else if(t==='orders') loadOrders();
+      else if(t==='delivery') loadDelivery();
       else content.innerHTML='<p class="muted">'+t+' module coming soon.</p>';
     };
   });
