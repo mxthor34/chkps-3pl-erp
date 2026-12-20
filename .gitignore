@@ -1,0 +1,22 @@
+# Secrets / config
+config.json
+config.js
+*.env
+.env.*
+
+# Supabase local
+supabase/.temp/
+supabase/.branches/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+*.log
