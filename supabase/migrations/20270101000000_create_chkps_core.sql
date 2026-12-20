@@ -49,33 +49,33 @@ begin
 end $$;
 
 create or replace function public.is_chkps_staff()
-returns boolean language sql stable set search_path = '' as $$
+returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.staff_users
                  where user_id = auth.uid() and active);
 $$;
 
 create or replace function public.is_chkps_admin()
-returns boolean language sql stable set search_path = '' as $$
+returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.staff_users
                  where user_id = auth.uid() and active and role = 'admin');
 $$;
 
 create or replace function public.can_write_chkps()
-returns boolean language sql stable set search_path = '' as $$
+returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.staff_users
                  where user_id = auth.uid() and active
                    and role in ('admin','receiver','packer'));
 $$;
 
 create or replace function public.can_drive_chkps()
-returns boolean language sql stable set search_path = '' as $$
+returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.staff_users
                  where user_id = auth.uid() and active
                    and role in ('admin','driver'));
 $$;
 
 create or replace function public.current_client_id()
-returns uuid language sql stable set search_path = '' as $$
+returns uuid language sql stable security definer set search_path = '' as $$
   select client_id from public.client_users
    where user_id = auth.uid() and active
    limit 1;
@@ -479,3 +479,36 @@ grant execute on function public.can_write_chkps() to authenticated;
 grant execute on function public.can_drive_chkps() to authenticated;
 grant execute on function public.current_client_id() to authenticated;
 grant execute on function public.is_chkps_client() to authenticated;
+
+-- --------------------------------------------------------------- grants
+-- Supabase roles need table privileges; RLS is the real access boundary.
+grant usage on schema public to anon, authenticated, service_role;
+
+grant select, insert, update, delete on public.staff_users to authenticated;
+grant select on public.staff_users to anon;
+grant select, insert, update, delete on public.client_users to authenticated;
+grant select, insert, update, delete on public.clients to authenticated;
+grant select on public.clients to anon;
+grant select, insert, update, delete on public.warehouses to authenticated;
+grant select on public.warehouses to anon;
+grant select, insert, update, delete on public.locations to authenticated;
+grant select on public.locations to anon;
+grant select, insert, update, delete on public.products to authenticated;
+grant select on public.products to anon;
+grant select, insert, update, delete on public.inventory_lots to authenticated;
+grant select on public.inventory_lots to anon;
+grant select, insert, update, delete on public.stock_ledger to authenticated;
+grant select, insert on public.stock_ledger to anon;
+grant select, insert, update, delete on public.receiving_events to authenticated;
+grant select, insert, update, delete on public.receiving_lines to authenticated;
+grant select, insert, update, delete on public.orders to authenticated;
+grant select, insert on public.orders to anon;
+grant select, insert, update, delete on public.order_lines to authenticated;
+grant select, insert on public.order_lines to anon;
+grant select, insert, update, delete on public.shipments to authenticated;
+grant select on public.shipments to anon;
+grant select, insert, update, delete on public.shipment_lines to authenticated;
+grant select, insert, update, delete on public.delivery_routes to authenticated;
+grant select, insert, update, delete on public.delivery_stops to authenticated;
+grant select on public.delivery_stops to anon;
+grant select, insert on public.audit_log to authenticated;

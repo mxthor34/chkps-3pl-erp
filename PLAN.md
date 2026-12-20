@@ -17,8 +17,10 @@ this machine before migration.
   + timestamp + driver initials for v1.
 - [ ] Confirm labels: do we need printed labels at receive/pack? If yes, reuse
   CPS station-agent pattern in Docker. If no, skip hardware entirely.
-- [x] Backend decision: new free Supabase organization (user to create in
-  dashboard) → create "CHKPS 3PL" project inside it (keeps RBF/CPS untouched).
+- [x] Backend decision: **self-hosted Supabase via Docker/podman-compose**
+  (user chose). Dev stack running at 127.0.0.1 (Studio :8000, API :8000).
+  Keeps RBF/CPS cloud projects untouched. Host-independent: compose file + .env
+  + volumes; migrate by moving the whole stack directory.
 - [ ] User creates the new free org in app.supabase.com; agent then creates the
   project via CLI (`supabase projects create`) and links it.
 - [ ] Register GitHub repo + Pages secrets (follow CPS SETUP.md pattern).
