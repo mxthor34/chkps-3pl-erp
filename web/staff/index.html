@@ -185,7 +185,18 @@
         const {data:ols}=await sb.from('order_lines').select('id,qty_packed,qty_requested').eq('order_id',oid);
         const lines=(ols||[]).map(l=>({order_line_id:l.id, qty:l.qty_packed>0?l.qty_packed:l.qty_requested}));
         const {data,error}=await sb.rpc('ship_order',{p_order_id:oid, p_carrier:'CHKPS Route', p_tracking:'', p_lines:lines});
-        if(error){alert(error.message);return;}
+        if(error){
+          if(String(error.message).includes('INSUFFICIENT_STOCK')){
+            if(confirm('Insufficient inventory for this load. Override and load anyway? (Stock will go negative; correct via Cycle Count tab.)')){
+              const {data:d2,error:e2}=await sb.rpc('ship_order',{p_order_id:oid, p_carrier:'CHKPS Route', p_tracking:'', p_lines:lines, p_override:true});
+              if(e2){alert(e2.message);return;}
+              alert('Loaded for delivery (override). Shipment '+d2.shipment_id);
+              await loadOrders(); return;
+            }
+            return;
+          }
+          alert(error.message); return;
+        }
         alert('Loaded for delivery. Shipment '+data.shipment_id+' — add to a route in Delivery tab.');
         await loadOrders();
       };
@@ -198,7 +209,18 @@
         const carrier=prompt('Carrier (e.g. UPS)')||'Carrier';
         const tracking=prompt('Tracking (optional)')||'';
         const {data,error}=await sb.rpc('ship_order',{p_order_id:oid, p_carrier:carrier, p_tracking:tracking, p_lines:lines});
-        if(error){alert(error.message);return;}
+        if(error){
+          if(String(error.message).includes('INSUFFICIENT_STOCK')){
+            if(confirm('Insufficient inventory for this load. Override and load anyway? (Stock will go negative; correct via Cycle Count tab.)')){
+              const {data:d2,error:e2}=await sb.rpc('ship_order',{p_order_id:oid, p_carrier:carrier, p_tracking:tracking, p_lines:lines, p_override:true});
+              if(e2){alert(e2.message);return;}
+              alert('Loaded for shipping (override). Shipment '+d2.shipment_id);
+              await loadOrders(); return;
+            }
+            return;
+          }
+          alert(error.message); return;
+        }
         alert('Loaded for shipping. Shipment '+data.shipment_id+' — confirm "shipped" on the route.');
         await loadOrders();
       };

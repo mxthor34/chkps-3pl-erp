@@ -196,7 +196,8 @@ create or replace function public.ship_order(
   p_order_id uuid,
   p_carrier text,
   p_tracking text,
-  p_lines jsonb
+  p_lines jsonb,
+  p_override boolean default false
 ) returns jsonb
 language plpgsql
 security definer
@@ -250,7 +251,13 @@ begin
     if v_lot_id is null then raise exception 'INSUFFICIENT_STOCK'; end if;
 
     v_on_hand := public.current_on_hand(v_order.client_id, v_ol.product_id, v_lot_id, null);
-    if v_on_hand < v_qty then raise exception 'INSUFFICIENT_STOCK'; end if;
+    if (not p_override) and v_on_hand < v_qty then raise exception 'INSUFFICIENT_STOCK'; end if;
+    if p_override and v_on_hand < v_qty then
+      insert into public.audit_log (entity, entity_id, action, actor, detail)
+      values ('shipment', v_shipment_id, 'override_insufficient_stock', v_actor,
+              jsonb_build_object('order_id', p_order_id, 'product_id', v_ol.product_id,
+                                 'lot_id', v_lot_id, 'on_hand', v_on_hand, 'qty', v_qty));
+    end if;
 
     select location_id into v_location_id
       from public.stock_ledger
@@ -281,7 +288,7 @@ $$;
 -- least privilege
 revoke all on function public.import_orders_csv(jsonb) from public, anon;
 revoke all on function public.pack_order_line(uuid, numeric) from public, anon;
-revoke all on function public.ship_order(uuid, text, text, jsonb) from public, anon;
+revoke all on function public.ship_order(uuid, text, text, jsonb, boolean) from public, anon;
 grant execute on function public.import_orders_csv(jsonb) to authenticated;
 grant execute on function public.pack_order_line(uuid, numeric) to authenticated;
-grant execute on function public.ship_order(uuid, text, text, jsonb) to authenticated;
+grant execute on function public.ship_order(uuid, text, text, jsonb, boolean) to authenticated;
