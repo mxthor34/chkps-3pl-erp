@@ -4,6 +4,7 @@ create or replace function public.submit_portal_order(
   p_requested_ship_date date,
   p_ship_to_name text,
   p_ship_to_address text,
+  p_contact_phone text,
   p_lines jsonb
 ) returns jsonb
 language plpgsql
@@ -25,9 +26,10 @@ begin
   v_order_no := 'PORTAL-' || to_char(now(), 'YYYYMMDD-HH24MISS');
 
   insert into public.orders (client_id, order_no, requested_ship_date, source,
-                             ship_to_name, ship_to_address, status)
+                             ship_to_name, ship_to_address, contact_phone, status)
   values (v_client_id, v_order_no, p_requested_ship_date, 'portal',
-          coalesce(p_ship_to_name,''), coalesce(p_ship_to_address,''), 'new')
+          coalesce(p_ship_to_name,''), coalesce(p_ship_to_address,''),
+          coalesce(p_contact_phone,''), 'new')
   returning id into v_order_id;
 
   for v_line in select * from jsonb_array_elements(p_lines) loop
@@ -44,5 +46,5 @@ begin
 end;
 $$;
 
-revoke all on function public.submit_portal_order(date, text, text, jsonb) from public, anon;
-grant execute on function public.submit_portal_order(date, text, text, jsonb) to authenticated;
+revoke all on function public.submit_portal_order(date, text, text, text, jsonb) from public, anon;
+grant execute on function public.submit_portal_order(date, text, text, text, jsonb) to authenticated;

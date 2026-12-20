@@ -91,7 +91,7 @@
 
   let parsedCsvRows=null;
   async function loadOrders(){
-    const {data:orders,error}=await sb.from('orders').select('id,order_no,status,requested_ship_date,ship_to_name,created_at').order('created_at',{ascending:false});
+    const {data:orders,error}=await sb.from('orders').select('id,order_no,status,requested_ship_date,ship_to_name,ship_to_address,contact_phone,created_at').order('created_at',{ascending:false});
     if(error){ordersContent.innerHTML='<p class="err">'+error.message+'</p>';return;}
     let html='<h3>Upload orders (CSV)</h3>';
     html+='<p class="muted">Columns: order_no, requested_ship_date, customer_name, ship_to_address, sku, qty, notes. Multiple rows with the same order_no become one order.</p>';
@@ -105,11 +105,12 @@
       const {data:lines}=await sb.from('order_lines').select('order_id,qty_requested,qty_packed,status,products(sku)').in('order_id',ids);
       const byOrder={};
       (lines||[]).forEach(l=>{(byOrder[l.order_id]=byOrder[l.order_id]||[]).push(l);});
-      html+='<table><tr><th>Order #</th><th>Status</th><th>Ship date</th><th>Lines</th></tr>';
+      html+='<table><tr><th>Order #</th><th>Status</th><th>Ship date</th><th>Ship to</th><th>Lines</th></tr>';
       orders.forEach(o=>{
         const ls=byOrder[o.id]||[];
         const lh=ls.map(l=>`${l.products?.sku} x${l.qty_requested} (packed ${l.qty_packed})`).join('<br>');
-        html+=`<tr><td>${o.order_no}</td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${lh}</td></tr>`;
+        const shipTo=[o.ship_to_name,o.ship_to_address,o.contact_phone].filter(Boolean).join(' — ');
+        html+=`<tr><td>${o.order_no}</td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${shipTo}</td><td>${lh}</td></tr>`;
       });
       html+='</table>';
     }

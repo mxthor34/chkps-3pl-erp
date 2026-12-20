@@ -23,6 +23,7 @@ declare
   v_customer text;
   v_address text;
   v_notes text;
+  v_phone text;
   -- grouping
   v_groups jsonb := '{}'::jsonb;
   v_group_key text;
@@ -112,6 +113,7 @@ begin
     v_customer := coalesce(v_line->>'customer_name','');
     v_address := coalesce(v_line->>'ship_to_address','');
     v_notes := coalesce(v_line->>'notes','');
+    v_phone := coalesce(nullif(v_line->>'contact_phone',''), v_line->>'phone', '');
 
     -- parse date from first row that has it
     v_date := null;
@@ -125,8 +127,8 @@ begin
 
     -- create order
     insert into public.orders (client_id, order_no, requested_ship_date, source,
-                               ship_to_name, ship_to_address, notes)
-    values (v_client_id, v_order_no, v_date, 'csv', v_customer, v_address, v_notes)
+                               ship_to_name, ship_to_address, contact_phone, notes)
+    values (v_client_id, v_order_no, v_date, 'csv', v_customer, v_address, v_phone, v_notes)
     returning id into v_order_id;
 
     -- create lines

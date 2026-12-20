@@ -12,6 +12,7 @@ previews, then commits via `import_orders_csv` RPC. Dedupe key: `(client_code, o
 | `requested_ship_date` | no | ISO date (YYYY-MM-DD) | Defaults to null. |
 | `customer_name` | no | text | End customer (ship-to) name. |
 | `ship_to_address` | no | text | Delivery address for the route. |
+| `contact_phone` | no | text | Phone number for the person who placed the order (alias: `phone`). Passed to the driver. |
 | `sku` | yes | text | Must match an existing product SKU for that client. |
 | `qty` | yes | positive number | Quantity requested. |
 | `notes` | no | text | Free text. |
@@ -38,5 +39,5 @@ previews, then commits via `import_orders_csv` RPC. Dedupe key: `(client_code, o
 
 When a 3PL client uploads CSV in the portal, `client_code` is omitted (derived
 from the logged-in user). Required columns: `order_no`, `sku`, `qty`.
-Optional: `requested_ship_date`, `customer_name`, `ship_to_address`, `notes`.
+Optional: `requested_ship_date`, `customer_name`, `ship_to_address`, `contact_phone` (alias `phone`), `notes`.
 Same grouping/dedupe/validation rules apply; source is set to `portal`.

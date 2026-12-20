@@ -17,6 +17,7 @@ declare
   v_customer text;
   v_address text;
   v_notes text;
+  v_phone text;
   v_product_id uuid;
   v_groups jsonb := '{}'::jsonb;
   v_group_key text;
@@ -90,6 +91,7 @@ begin
     v_line := v_lines->0;
     v_customer := coalesce(v_line->>'customer_name','');
     v_address := coalesce(v_line->>'ship_to_address','');
+    v_phone := coalesce(nullif(v_line->>'contact_phone',''), v_line->>'phone', '');
 
     v_date := null;
     for v_line in select * from jsonb_array_elements(v_lines) loop
@@ -101,8 +103,8 @@ begin
     end loop;
 
     insert into public.orders (client_id, order_no, requested_ship_date, source,
-                               ship_to_name, ship_to_address, status)
-    values (v_client_id, v_order_no, v_date, 'portal', v_customer, v_address, 'new')
+                               ship_to_name, ship_to_address, contact_phone, status)
+    values (v_client_id, v_order_no, v_date, 'portal', v_customer, v_address, v_phone, 'new')
     returning id into v_order_id;
 
     for v_line in select * from jsonb_array_elements(v_lines) loop
