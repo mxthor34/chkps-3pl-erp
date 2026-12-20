@@ -147,12 +147,13 @@
     const loadedIds=new Set((shipments||[]).map(s=>s.order_id));
     const byOrder={};
     (lines||[]).forEach(l=>{ (byOrder[l.order_id]=byOrder[l.order_id]||[]).push(l); });
-    html+='<table><tr><th>Client</th><th>Order #</th><th>Status</th><th>Ship date</th><th>Lines</th></tr>';
+    html+='<table><tr><th>Client</th><th>Order #</th><th>Status</th><th>Ship date</th><th>Ship to</th><th>Lines</th></tr>';
     orders.forEach(o=>{
       const ls=byOrder[o.id]||[];
       const linesHtml=ls.map(l=>`${l.products?.sku||''} x${l.qty_requested} (packed ${l.qty_packed})`).join('<br>');
-      html+=`<tr><td>${o.clients?.name||''}</td><td>${o.order_no}</td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${linesHtml}</td></tr>`;
-      html+=`<tr><td colspan="5" style="background:#f9fafb"><div style="padding:6px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center">`;
+      const shipTo=[o.ship_to_name,o.ship_to_address].filter(Boolean).join(' — ');
+      html+=`<tr><td>${o.clients?.name||''}</td><td>${o.order_no}</td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${shipTo}</td><td>${linesHtml}</td></tr>`;
+      html+=`<tr><td colspan="6" style="background:#f9fafb"><div style="padding:6px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center">`;
       ls.forEach(l=>{
         if(l.status!=='shipped'){
           const packed = l.status==='packed';
@@ -303,7 +304,7 @@
   // ---------- Delivery ----------
   async function loadDelivery(){
     if(!sb){content.textContent='Configuration missing';return;}
-    const {data:shipments}=await sb.from('shipments').select('id,shipped_at,carrier,tracking,clients(name),orders(order_no)').order('shipped_at',{ascending:false}).limit(50);
+    const {data:shipments}=await sb.from('shipments').select('id,shipped_at,carrier,tracking,clients(name),orders(order_no,ship_to_name,ship_to_address)').order('shipped_at',{ascending:false}).limit(50);
     const {data:stops}=await sb.from('delivery_stops').select('shipment_id');
     const used=new Set((stops||[]).map(s=>s.shipment_id));
     const avail=(shipments||[]).filter(s=>!used.has(s.id));
@@ -313,8 +314,8 @@
     html+='<div id="rd_msg" class="msg" style="display:none"></div>';
     if(!avail.length){ html+='<p class="muted">No unassigned shipped shipments.</p>'; }
     else {
-      html+='<table><tr><th></th><th>Client</th><th>Order</th><th>Carrier/Tracking</th><th>Shipped</th></tr>';
-      avail.forEach(s=>{ html+=`<tr><td><input type="checkbox" class="rd_chk" value="${s.id}"></td><td>${s.clients?.name||''}</td><td>${s.orders?.order_no||''}</td><td>${s.carrier||''} ${s.tracking||''}</td><td>${s.shipped_at?new Date(s.shipped_at).toLocaleString():''}</td></tr>`; });
+      html+='<table><tr><th></th><th>Client</th><th>Order</th><th>Ship to</th><th>Carrier/Tracking</th><th>Shipped</th></tr>';
+      avail.forEach(s=>{ const shipTo=[s.orders?.ship_to_name,s.orders?.ship_to_address].filter(Boolean).join(' — '); html+=`<tr><td><input type="checkbox" class="rd_chk" value="${s.id}"></td><td>${s.clients?.name||''}</td><td>${s.orders?.order_no||''}</td><td>${shipTo}</td><td>${s.carrier||''} ${s.tracking||''}</td><td>${s.shipped_at?new Date(s.shipped_at).toLocaleString():''}</td></tr>`; });
       html+='</table>';
       html+='<button class="primary" id="rd_build">Build route</button>';
     }
