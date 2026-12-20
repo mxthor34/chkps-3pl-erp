@@ -147,7 +147,7 @@
     html+='<table><tr><th>Client</th><th>Order #</th><th>Status</th><th>Ship date</th><th>Lines</th></tr>';
     orders.forEach(o=>{
       const ls=byOrder[o.id]||[];
-      const linesHtml=ls.map(l=>`${l.products?.sku||''} x${l.qty_requested} (packed ${l.qty_packed}) <span class="badge">${l.status}</span>`).join('<br>');
+      const linesHtml=ls.map(l=>`${l.products?.sku||''} x${l.qty_requested} (packed ${l.qty_packed})`).join('<br>');
       html+=`<tr><td>${o.clients?.name||''}</td><td>${o.order_no}</td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${linesHtml}</td></tr>`;
       html+=`<tr><td colspan="5" style="background:#f9fafb"><div style="padding:6px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center">`;
       ls.forEach(l=>{
