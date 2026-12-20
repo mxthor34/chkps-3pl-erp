@@ -65,4 +65,21 @@ insert into public.client_users (user_id, client_id) values ('<auth-uid>', '<cli
    config.js at the new host.
 4. Restore data via `pg_dump`/`pg_restore` if needed.
 
+## Route optimization (free/open source)
+
+The Delivery tab's **Optimize & build route** button uses:
+- **Nominatim** (OpenStreetMap) for free geocoding of ship-to addresses.
+- **OSRM Trip API** (public demo server `router.project-osrm.org`) for TSP
+  optimization. Free, no signup, but rate-limited and not for production.
+
+For production, self-host both (Docker, host-independent):
+- OSRM: https://github.com/Project-OSRM/osrm-backend (download OSM extract for
+  your region, run `osrm-extract`/`osrm-contract`/`osrm-routed`).
+- Point the frontend at your own OSRM host by changing the `router.project-osrm.org`
+  URL in `web/staff/index.html`.
+- Nominatim: https://github.com/osm-search/Nominatim (or use a hosted free tier).
+
+Store optimized coordinates on `orders.ship_to_lat`/`ship_to_lon` (cached) to
+avoid re-geocoding.
+
 No machine-specific absolute paths are used in application code.
