@@ -33,3 +33,10 @@ previews, then commits via `import_orders_csv` RPC. Dedupe key: `(client_code, o
 
 `source = 'csv'` is set on imported orders. `source = 'manual'` for staff-entered,
 `source = 'portal'` for client portal submissions.
+
+## Client portal CSV variant
+
+When a 3PL client uploads CSV in the portal, `client_code` is omitted (derived
+from the logged-in user). Required columns: `order_no`, `sku`, `qty`.
+Optional: `requested_ship_date`, `customer_name`, `ship_to_address`, `notes`.
+Same grouping/dedupe/validation rules apply; source is set to `portal`.
