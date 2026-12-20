@@ -357,15 +357,16 @@
           const o=sh.orders;
           if(o && (o.ship_to_lat==null || o.ship_to_lon==null) && o.ship_to_address){
             try {
-              const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(o.ship_to_address),{headers:{'Accept-Language':'en'}});
+              const r=await fetch('https://photon.komoot.io/api?q='+encodeURIComponent(o.ship_to_address)+'&limit=1');
               const j=await r.json();
-              if(j && j[0]){
-                const lat=parseFloat(j[0].lat), lon=parseFloat(j[0].lon);
+              const f=j && j.features && j.features[0];
+              if(f && f.geometry && f.geometry.coordinates){
+                const lon=f.geometry.coordinates[0], lat=f.geometry.coordinates[1];
                 await sb.from('orders').update({ship_to_lat:lat,ship_to_lon:lon}).eq('id',o.id);
                 o.ship_to_lat=lat; o.ship_to_lon=lon;
               }
             } catch(e){}
-            await new Promise(res=>setTimeout(res,1100)); // nominatim rate limit
+            await new Promise(res=>setTimeout(res,300));
           }
         }
         // build coord list; shipments without coords go last in original order

@@ -68,16 +68,17 @@ insert into public.client_users (user_id, client_id) values ('<auth-uid>', '<cli
 ## Route optimization (free/open source)
 
 The Delivery tab's **Optimize & build route** button uses:
-- **Nominatim** (OpenStreetMap) for free geocoding of ship-to addresses.
+- **Photon** (komoot, `photon.komoot.io`) for free geocoding of ship-to addresses
+  (CORS-enabled, no signup).
 - **OSRM Trip API** (public demo server `router.project-osrm.org`) for TSP
   optimization. Free, no signup, but rate-limited and not for production.
 
 For production, self-host both (Docker, host-independent):
 - OSRM: https://github.com/Project-OSRM/osrm-backend (download OSM extract for
   your region, run `osrm-extract`/`osrm-contract`/`osrm-routed`).
-- Point the frontend at your own OSRM host by changing the `router.project-osrm.org`
-  URL in `web/staff/index.html`.
-- Nominatim: https://github.com/osm-search/Nominatim (or use a hosted free tier).
+- Photon: https://github.com/komoot/photon (or Nominatim: https://github.com/osm-search/Nominatim).
+- Point the frontend at your own hosts by changing the URLs in
+  `web/staff/index.html`.
 
 Store optimized coordinates on `orders.ship_to_lat`/`ship_to_lon` (cached) to
 avoid re-geocoding.
