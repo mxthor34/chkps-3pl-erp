@@ -72,6 +72,7 @@
     else if(t==='cyclecount') await loadCycleCountForm();
     else if(t==='orders') await loadOrders();
     else if(t==='delivery') await loadDelivery();
+    else if(t==='receiving') await loadReceiving();
     else content.innerHTML='<p class="muted">'+t+' module coming soon.</p>';
   }
   document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>loadTab(b.dataset.tab));
@@ -231,6 +232,45 @@
       document.getElementById('csvpreview').innerHTML='';
       importBtn.style.display='none';
       await loadOrders();
+    };
+  }
+
+  // ---------- Receiving ----------
+  async function loadReceiving(){
+    if(!sb){content.textContent='Configuration missing';return;}
+    const {data:clients}=await sb.from('clients').select('id,name,code').order('name');
+    const {data:products}=await sb.from('products').select('id,sku,name,client_id').order('sku');
+    const {data:locs}=await sb.from('locations').select('id,code').order('code');
+    let html='<div id="rcvmsg" class="msg" style="display:none"></div>';
+    html+='<label>Client</label><select id="rcv_client">'+(clients||[]).map(c=>`<option value="${c.id}">${c.name} (${c.code})</option>`).join('')+'</select>';
+    html+='<label>SKU</label><select id="rcv_sku">'+(products||[]).map(p=>`<option value="${p.id}" data-client="${p.client_id}">${p.sku} - ${p.name}</option>`).join('')+'</select>';
+    html+='<label>Lot code</label><input id="rcv_lot" placeholder="LOT-001">';
+    html+='<label>Quantity</label><input id="rcv_qty" type="number" step="0.01" placeholder="100">';
+    html+='<label>Location</label><select id="rcv_loc"><option value="">(none)</option>'+(locs||[]).map(l=>`<option value="${l.id}">${l.code}</option>`).join('')+'</select>';
+    html+='<label>Condition</label><select id="rcv_cond"><option value="good">Good</option><option value="damaged">Damaged</option><option value="quarantine">Quarantine</option></select>';
+    html+='<button class="primary" id="rcv_submit">Submit receiving</button>';
+    html+='<p class="muted" style="margin-top:8px">Note: receiving on the warehouse floor is best done via the dedicated offline PWA at /receive/ for poor connectivity.</p>';
+    content.innerHTML=html;
+    document.getElementById('rcv_submit').onclick=async()=>{
+      const btn=document.getElementById('rcv_submit'); btn.disabled=true;
+      const msg=document.getElementById('rcvmsg');
+      try {
+        const clientId=document.getElementById('rcv_client').value;
+        const productId=document.getElementById('rcv_sku').value;
+        const qty=parseFloat(document.getElementById('rcv_qty').value);
+        const locVal=document.getElementById('rcv_loc').value;
+        const {data:ev,error:e1}=await sb.from('receiving_events').insert({client_id:clientId, received_by:'staff'}).select('id').single();
+        if(e1){msg.textContent=e1.message;msg.className='msg err';msg.style.display='block';return;}
+        const {error:e2}=await sb.from('receiving_lines').insert({
+          event_id:ev.id, client_id:clientId, product_id:productId,
+          lot_code:document.getElementById('rcv_lot').value.trim(),
+          location_id: locVal||null, qty:qty, condition:document.getElementById('rcv_cond').value
+        });
+        if(e2){msg.textContent=e2.message;msg.className='msg err';msg.style.display='block';return;}
+        msg.textContent='Received successfully'; msg.className='msg ok'; msg.style.display='block';
+        await loadInventory();
+      } catch(e){msg.textContent=e.message;msg.className='msg err';msg.style.display='block';}
+      finally{btn.disabled=false;}
     };
   }
 
