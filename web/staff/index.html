@@ -143,6 +143,8 @@
     if(!(orders||[]).length){ html+='<p class="muted">No orders yet.</p>'; content.innerHTML=html; wireCsv(); return; }
     const ids=orders.map(o=>o.id);
     const {data:lines}=await sb.from('order_lines').select('id,order_id,qty_requested,qty_packed,status,products(sku,name)').in('order_id',ids);
+    const {data:shipments}=await sb.from('shipments').select('order_id').in('order_id',ids);
+    const loadedIds=new Set((shipments||[]).map(s=>s.order_id));
     const byOrder={};
     (lines||[]).forEach(l=>{ (byOrder[l.order_id]=byOrder[l.order_id]||[]).push(l); });
     html+='<table><tr><th>Client</th><th>Order #</th><th>Status</th><th>Ship date</th><th>Lines</th></tr>';
@@ -157,9 +159,11 @@
           html+=`<span>${l.products?.sku}: <input type="number" step="0.01" style="width:70px" data-packline="${l.id}" value="${l.qty_packed}" ${packed?'disabled':''}> <button class="small" data-packbtn="${l.id}" ${packed?'disabled style="background:#9ca3af;cursor:not-allowed"':''}>${packed?'Packed':'Pack'}</button></span>`;
         }
       });
-      if(o.status!=='shipped' && o.status!=='delivered' && o.status!=='cancelled'){
+      if(o.status!=='shipped' && o.status!=='delivered' && o.status!=='cancelled' && !loadedIds.has(o.id)){
         html+=`<button class="small" data-load-del="${o.id}">Load for Delivery</button>`;
         html+=`<button class="small" data-load-ship="${o.id}">Load for Shipping</button>`;
+      } else if(loadedIds.has(o.id)){
+        html+=`<span class="muted" style="font-size:.8rem">Loaded (shipment created)</span>`;
       }
       html+=`</div></td></tr>`;
     });
