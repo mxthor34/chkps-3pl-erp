@@ -24,12 +24,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Stage apps + inject config
         run: |
-          mkdir -p _site/receive _site/staff _site/portal _site/driver
-          cp -r web/receive/* _site/receive/
+          mkdir -p _site/staff _site/portal _site/driver
           cp -r web/staff/* _site/staff/
           cp -r web/portal/* _site/portal/
           cp -r web/driver/* _site/driver/
-          for d in receive staff portal driver; do
+          for d in staff portal driver; do
             cat > _site/$d/config.js <<EOF
             window.CHKPS_CONFIG = {
               SUPABASE_URL: "${{ secrets.SUPABASE_URL }}",
