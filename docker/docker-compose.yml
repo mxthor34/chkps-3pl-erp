@@ -1,0 +1,21 @@
+# CHKPS - 3PL ERP local/dev compose.
+# Frontend is static; served by nginx. Supabase is the system of record
+# (cloud or `supabase start` for local). No machine-specific paths.
+services:
+  web:
+    image: nginx:alpine
+    ports:
+      - "8090:80"
+    volumes:
+      - ../web:/usr/share/nginx/html:ro
+    restart: unless-stopped
+  # print-agent (Phase 5) will be added here; reuses CPS station pattern.
+  # agent:
+  #   build: ../station
+  #   volumes:
+  #     - agent-data:/data
+  #   environment:
+  #     - SUPABASE_URL=${SUPABASE_URL}
+  #     - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
+# volumes:
+#   agent-data:

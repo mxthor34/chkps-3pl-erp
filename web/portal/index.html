@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CHKPS Client Portal</title>
+  <style>
+    body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f5f5f5}
+    h1{font-size:1.2rem;margin:0 0 12px}
+    .card{background:#fff;border-radius:8px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+    label{display:block;margin:8px 0 4px;font-size:.85rem;font-weight:600}
+    input{width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;font-size:1rem}
+    button{background:#2563eb;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-size:1rem;margin-top:12px;cursor:pointer}
+    table{width:100%;border-collapse:collapse;font-size:.9rem}
+    th,td{padding:6px;border-bottom:1px solid #eee;text-align:left}
+  </style>
+</head>
+<body>
+  <h1>CHKPS Client Portal</h1>
+  <div class="card" id="loginCard">
+    <label>Email</label><input id="email" type="email">
+    <label>Password</label><input id="password" type="password">
+    <button id="loginBtn">Log in</button>
+    <div id="lmsg"></div>
+  </div>
+  <div class="card" id="appCard" style="display:none">
+    <h2>My inventory on hand</h2>
+    <div id="inv"></div>
+  </div>
+  <script src="config.js" onerror="console.warn('config.js missing')"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+  const cfg = window.CHKPS_CONFIG || {};
+  const sb = cfg.SUPABASE_URL ? supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
+  const loginCard=document.getElementById('loginCard');
+  const appCard=document.getElementById('appCard');
+  document.getElementById('loginBtn').onclick=async()=>{
+    const {error}=await sb.auth.signInWithPassword({email:document.getElementById('email').value,password:document.getElementById('password').value});
+    if(error){document.getElementById('lmsg').textContent=error.message;return;}
+    loginCard.style.display='none'; appCard.style.display='block'; loadInv();
+  };
+  async function loadInv(){
+    const {data,error}=await sb.from('stock_ledger').select('txn_type,qty,products(sku)').order('created_at',{ascending:false}).limit(50);
+    if(error){document.getElementById('inv').textContent=error.message;return;}
+    let html='<table><tr><th>SKU</th><th>Type</th><th>Qty</th></tr>';
+    (data||[]).forEach(r=>{html+=`<tr><td>${r.products?.sku||''}</td><td>${r.txn_type}</td><td>${r.qty}</td></tr>`;});
+    html+='</table>';
+    document.getElementById('inv').innerHTML=html;
+  }
+  (async()=>{ if(sb){const {data:{session}}=await sb.auth.getSession(); if(session){loginCard.style.display='none';appCard.style.display='block';loadInv();}} })();
+  </script>
+</body>
+</html>

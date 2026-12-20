@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CHKPS Receiving</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <style>
+    body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f5f5f5}
+    h1{font-size:1.2rem;margin:0 0 12px}
+    .card{background:#fff;border-radius:8px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+    label{display:block;margin:8px 0 4px;font-size:.85rem;font-weight:600}
+    input,select{width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;font-size:1rem}
+    button{background:#2563eb;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-size:1rem;margin-top:12px;cursor:pointer}
+    button:disabled{opacity:.5}
+    .msg{padding:8px;border-radius:6px;margin-top:8px;font-size:.9rem}
+    .ok{background:#dcfce7;color:#166534}.err{background:#fee2e2;color:#991b1b}
+  </style>
+</head>
+<body>
+  <h1>CHKPS Receiving</h1>
+  <div class="card">
+    <label>Client code</label><input id="client" placeholder="ACME">
+    <label>SKU</label><input id="sku" placeholder="ACME-CHKN-BRST">
+    <label>Lot code</label><input id="lot" placeholder="LOT-001">
+    <label>Quantity</label><input id="qty" type="number" step="0.01" placeholder="100">
+    <label>Location code</label><input id="loc" placeholder="RCV">
+    <label>Condition</label>
+    <select id="cond"><option value="good">Good</option><option value="damaged">Damaged</option><option value="quarantine">Quarantine</option></select>
+    <button id="submit">Submit receiving</button>
+    <div id="msg" class="msg" style="display:none"></div>
+  </div>
+  <script src="config.js" onerror="console.warn('config.js missing')"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+  (async function(){
+    const cfg = window.CHKPS_CONFIG || {};
+    if(!cfg.SUPABASE_URL){ show('Configuration missing: copy config.example.js to config.js','err'); return; }
+    const sb = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+    const $=id=>document.getElementById(id);
+    function show(t,cls){const m=$('msg');m.textContent=t;m.className='msg '+cls;m.style.display='block';}
+    $('submit').onclick = async () => {
+      $('submit').disabled=true;
+      try {
+        // resolve client
+        const {data:clients,error:e1}=await sb.from('clients').select('id').eq('code',$('client').value.trim()).single();
+        if(e1||!clients){show('Unknown client','err');return;}
+        const {data:products,error:e2}=await sb.from('products').select('id').eq('client_id',clients.id).eq('sku',$('sku').value.trim()).single();
+        if(e2||!products){show('Unknown SKU for client','err');return;}
+        const {data:locs}=await sb.from('locations').select('id,warehouses!inner(code)').eq('code',$('loc').value.trim());
+        const locId = locs&&locs[0]?locs[0].id:null;
+        // create receiving event
+        const {data:ev,error:e3}=await sb.from('receiving_events').insert({client_id:clients.id, received_by:'staff', notes:''}).select('id').single();
+        if(e3){show(e3.message,'err');return;}
+        const {error:e4}=await sb.from('receiving_lines').insert({
+          event_id:ev.id, client_id:clients.id, product_id:products.id,
+          lot_code:$('lot').value.trim(), location_id:locId,
+          qty:parseFloat($('qty').value), condition:$('cond').value
+        });
+        if(e4){show(e4.message,'err');return;}
+        show('Received successfully','ok');
+      } catch(err){ show(err.message,'err'); }
+      finally { $('submit').disabled=false; }
+    };
+  })();
+  </script>
+</body>
+</html>

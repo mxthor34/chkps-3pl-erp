@@ -17,7 +17,10 @@ this machine before migration.
   + timestamp + driver initials for v1.
 - [ ] Confirm labels: do we need printed labels at receive/pack? If yes, reuse
   CPS station-agent pattern in Docker. If no, skip hardware entirely.
-- [ ] Create dedicated Supabase project "CHKPS 3PL" (separate from RBF/CPS).
+- [x] Backend decision: new free Supabase organization (user to create in
+  dashboard) → create "CHKPS 3PL" project inside it (keeps RBF/CPS untouched).
+- [ ] User creates the new free org in app.supabase.com; agent then creates the
+  project via CLI (`supabase projects create`) and links it.
 - [ ] Register GitHub repo + Pages secrets (follow CPS SETUP.md pattern).
 
 ## Phase 1 — Foundation (Jan 2027)
@@ -45,6 +48,13 @@ this machine before migration.
   location, age).
 - Cycle count / adjustment flow (reversing entries).
 - Pilot: receive first real inbound with one client.
+
+## Phase 2b — Client portal (build now, iterate before go-live)
+
+- Separate PWA `web/portal/` with client login (Supabase Auth).
+- Client sees only their own inventory on hand + shipment status (RLS).
+- Client can submit orders directly (in addition to CSV import by staff).
+- Iterate UX with one pilot client before go-live.
 
 ## Phase 3 — Orders + Packing (Feb–Mar 2027)
 
