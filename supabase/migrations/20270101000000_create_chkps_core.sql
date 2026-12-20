@@ -188,8 +188,8 @@ create table if not exists public.orders (
   client_id            uuid not null references public.clients(id),
   order_no             text not null,
   requested_ship_date  date,
-  status               text not null default 'received'
-                         check (status in ('received','picking','packed','shipped','delivered','cancelled')),
+  status               text not null default 'new'
+                         check (status in ('new','packed','shipped','delivered','cancelled')),
   source               text not null default 'manual'
                          check (source in ('manual','csv','portal')),
   notes                text not null default '',

@@ -181,10 +181,10 @@ begin
     from public.order_lines where order_id = v_order_id;
   if v_all_packed then
     update public.orders set status = 'packed', updated_at = now()
-     where id = v_order_id and status in ('received','picking','packed');
+     where id = v_order_id and status in ('new','packed');
   else
-    update public.orders set status = 'picking', updated_at = now()
-     where id = v_order_id and status = 'received';
+    update public.orders set status = 'new', updated_at = now()
+     where id = v_order_id and status = 'new';
   end if;
 
   return jsonb_build_object('order_line_id', p_order_line_id, 'qty_packed', p_qty_packed);

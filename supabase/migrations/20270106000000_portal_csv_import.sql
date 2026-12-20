@@ -102,7 +102,7 @@ begin
 
     insert into public.orders (client_id, order_no, requested_ship_date, source,
                                ship_to_name, ship_to_address, status)
-    values (v_client_id, v_order_no, v_date, 'portal', v_customer, v_address, 'received')
+    values (v_client_id, v_order_no, v_date, 'portal', v_customer, v_address, 'new')
     returning id into v_order_id;
 
     for v_line in select * from jsonb_array_elements(v_lines) loop
