@@ -144,21 +144,20 @@
     const {data:lines}=await sb.from('order_lines').select('id,order_id,qty_requested,qty_packed,status,products(sku,name)').in('order_id',ids);
     const byOrder={};
     (lines||[]).forEach(l=>{ (byOrder[l.order_id]=byOrder[l.order_id]||[]).push(l); });
-    html+='<table><tr><th>Client</th><th>Order #</th><th>Status</th><th>Ship date</th><th>Lines</th><th>Actions</th></tr>';
+    html+='<table><tr><th>Client</th><th>Order #</th><th>Status</th><th>Ship date</th><th>Lines</th></tr>';
     orders.forEach(o=>{
       const ls=byOrder[o.id]||[];
       const linesHtml=ls.map(l=>`${l.products?.sku||''} x${l.qty_requested} (packed ${l.qty_packed}) <span class="badge">${l.status}</span>`).join('<br>');
-      const actions = [];
-      if(o.status!=='shipped' && o.status!=='delivered' && o.status!=='cancelled'){
-        actions.push(`<button class="small" data-ship="${o.id}">Ship</button>`);
-      }
-      html+=`<tr><td>${o.clients?.name||''}</td><td>${o.order_no}</td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${linesHtml}</td><td>${actions.join(' ')}</td></tr>`;
-      html+=`<tr><td colspan="6"><div style="padding:4px 0">`;
+      html+=`<tr><td>${o.clients?.name||''}</td><td>${o.order_no}</td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${linesHtml}</td></tr>`;
+      html+=`<tr><td colspan="5" style="background:#f9fafb"><div style="padding:6px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center">`;
       ls.forEach(l=>{
         if(l.status!=='shipped'){
-          html+=`<span style="margin-right:8px">${l.products?.sku}: <input type="number" step="0.01" style="width:70px" data-packline="${l.id}" value="${l.qty_packed}"> <button class="small" data-packbtn="${l.id}">Pack</button></span>`;
+          html+=`<span>${l.products?.sku}: <input type="number" step="0.01" style="width:70px" data-packline="${l.id}" value="${l.qty_packed}"> <button class="small" data-packbtn="${l.id}">Pack</button></span>`;
         }
       });
+      if(o.status!=='shipped' && o.status!=='delivered' && o.status!=='cancelled'){
+        html+=`<button class="small" data-ship="${o.id}" style="margin-left:auto">Ship order</button>`;
+      }
       html+=`</div></td></tr>`;
     });
     html+='</table>';
