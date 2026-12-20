@@ -49,9 +49,13 @@ this machine before migration.
 ## Phase 3 — Orders + Packing (Feb–Mar 2027)
 
 - Orders module: create order (client, requested ship date, lines).
+- **CSV order import (decided):** clients email a CSV; staff upload it via the
+  PWA; CHKPS parses/validates/preview, then commits orders + lines. Define a
+  CSV contract (columns) in `docs/ORDER_CSV_CONTRACT.md`. Dedupe by
+  (client, order_no). Failed rows reported with reasons; valid rows still import.
 - Order status workflow + filters ("sort and sift" views by client/date/status).
 - Packing tab: check off packed lines, partial packs, substitutions note.
-- Shipment creation; print packing slip (HTML/PDF) — no hardware required.
+- Shipment creation; print packing slip + label (HTML/PDF or ZPL via agent).
 - Inventory decremented on ship (`ship` ledger entries) with reservation to
   avoid oversell.
 
@@ -65,7 +69,10 @@ this machine before migration.
 ## Phase 5 — Client portal + labels (Apr 2027+, optional)
 
 - Client login to submit orders + view inventory (RLS: own data only).
-- Label printing agent (Docker) if needed (reuse CPS station pattern).
+- Label printing agent (Docker): reuse CPS station pattern (ZPL renderer,
+  printer, offline queue, Supabase client) but **simplified**: no scale/weight
+  feed, no logos/graphics. Label content = order contents + customer address +
+  delivery date.
 
 ## Phase 6 — Migration readiness (before go-live)
 
@@ -110,13 +117,29 @@ audit_log(id, entity, entity_id, action, actor, detail, created_at)  -- append-o
 - [ ] Supabase cloud = system of record; local state only caches/queues.
 - [ ] Restore runbook tested on a clean machine before go-live.
 
-## Open decisions (need your input)
+## Decisions recorded
 
-1. Order intake channel for v1 (portal vs. staff-entered).
-2. Delivery proof method.
-3. Label printing needed at start?
-4. Single vs. multi-warehouse.
-5. Client self-service portal timing.
+1. Order intake v1: staff uploads client-emailed CSV via PWA; parsed into
+   orders/pack action items (see Phase 3). Client portal deferred.
+2. Delivery proof: photo + timestamp + driver initials.
+3. Labels: yes, reuse CPS print agent in Docker, simplified (no scale, no logos).
+4. Warehouse scope: single warehouse (Richmond).
+5. Client portal timing: **pending** — see explanation below.
+
+## Client portal — explanation
+
+A "client self-serve portal" means 3PL clients get their own login to CHKPS
+to (a) submit orders directly instead of emailing CSV, and (b) view their
+inventory on hand / shipment status. Trade-offs:
+
+- Pros: less manual data entry for you; clients get transparency; fewer
+  transcription errors.
+- Cons: client auth + RLS per client (each client sees only their own data),
+  onboarding/support burden, and a second UI surface to maintain.
+- Recommendation: defer to Phase 5 (after go-live). Start with staff-entered
+  CSV import (Phase 3) which is faster to ship and keeps you in control of
+  data quality during the first months. We can add a read-only "my inventory"
+  view for clients earlier if a client asks.
 
 ## Next concrete step
 
