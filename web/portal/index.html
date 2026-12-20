@@ -33,8 +33,8 @@
   </div>
   <div id="app" style="display:none">
     <nav>
-      <button data-tab="inventory" class="active">My Inventory</button>
-      <button data-tab="orders">My Orders</button>
+      <button data-tab="inventory" class="active" title="View your on-hand inventory by SKU, lot and location">My Inventory<br><small style="font-weight:400;font-size:.7rem;opacity:.8">On-hand stock by SKU/lot</small><br><small id="navInvSummary" style="font-weight:400;font-size:.65rem;opacity:.7"></small></button>
+      <button data-tab="orders" title="Upload CSV orders and track their packing/shipping status">My Orders<br><small style="font-weight:400;font-size:.7rem;opacity:.8">CSV upload + status tracking</small><br><small id="navOrdSummary" style="font-weight:400;font-size:.65rem;opacity:.7"></small></button>
     </nav>
     <div class="card" id="content"></div>
     <button id="logoutBtn" style="background:#6b7280">Log out</button>
@@ -73,6 +73,8 @@
     html+='</table>';
     if(!(data||[]).length) html+='<p class="muted">No inventory.</p>';
     content.innerHTML=html;
+    const s=document.getElementById('navInvSummary');
+    if(s) s.textContent = (data||[]).length ? `${data.length} SKU/lot rows` : 'empty';
   }
 
   let parsedCsvRows=null;
@@ -86,6 +88,8 @@
     html+='<div id="csvpreview"></div>';
     html+='<h3 style="margin-top:16px">My orders</h3>';
     if(!(orders||[]).length){ html+='<p class="muted">No orders yet.</p>'; }
+    const so=document.getElementById('navOrdSummary');
+    if(so) so.textContent = (orders||[]).length ? `${orders.length} order(s)` : 'none yet';
     else {
       const ids=orders.map(o=>o.id);
       const {data:lines}=await sb.from('order_lines').select('order_id,qty_requested,qty_packed,status,products(sku)').in('order_id',ids);
