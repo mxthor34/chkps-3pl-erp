@@ -86,11 +86,13 @@ this machine before migration.
   feed, no logos/graphics. Label content = order contents + customer address +
   delivery date.
 
-## Phase 6 — Migration readiness (before go-live)
+## Phase 6 — Migration readiness (before go-live)  ✅ done
 
-- Document restore procedure: Supabase project backup + repo clone + env setup.
-- Test full restore on a second machine/container before cutover.
-- Confirm no machine-specific absolute paths; all via env/config.
+- [x] Restore procedure documented: `docs/MIGRATION_RUNBOOK.md`.
+- [x] Full dump → restore tested locally (orders 4, ledger 6, clients 1,
+  staff 1, client 1, auth users 2). Non-fatal warnings documented.
+- [x] No machine-specific absolute paths in app code; config via env/config.js.
+- [ ] Rotate demo secrets before production use.
 
 ## Data model sketch (core)
 
