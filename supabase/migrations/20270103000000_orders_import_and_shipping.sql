@@ -216,6 +216,9 @@ begin
   if not public.is_chkps_staff() then raise exception 'NOT_STAFF'; end if;
   select * into v_order from public.orders where id = p_order_id;
   if not found then raise exception 'ORDER_NOT_FOUND'; end if;
+  if v_order.status not in ('new', 'packed') then
+    raise exception 'ORDER_NOT_SHIPPABLE';
+  end if;
 
   v_actor := coalesce(auth.email(), 'staff');
 

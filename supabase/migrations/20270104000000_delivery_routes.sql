@@ -99,7 +99,8 @@ begin
   if p_status = 'delivered' and v_stop.shipment_id is not null then
     update public.shipments set shipped_at = coalesce(shipped_at, now()) where id = v_stop.shipment_id;
     update public.orders set status = 'delivered', updated_at = now()
-     where id = (select order_id from public.shipments where id = v_stop.shipment_id);
+     where id = (select order_id from public.shipments where id = v_stop.shipment_id)
+       and status in ('new', 'packed');
   end if;
 
   return jsonb_build_object('stop_id', p_stop_id, 'status', p_status);
