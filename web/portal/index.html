@@ -9,23 +9,34 @@
     h1{font-size:1.2rem;margin:0 0 12px}
     .card{background:#fff;border-radius:8px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
     label{display:block;margin:8px 0 4px;font-size:.85rem;font-weight:600}
-    input{width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;font-size:1rem}
-    button{background:#2563eb;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-size:1rem;margin-top:12px;cursor:pointer}
-    table{width:100%;border-collapse:collapse;font-size:.9rem}
-    th,td{padding:6px;border-bottom:1px solid #eee;text-align:left}
+    input,select,textarea{width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;font-size:1rem}
+    button{background:#2563eb;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-size:1rem;margin-top:12px;cursor:pointer;margin-right:6px}
+    table{width:100%;border-collapse:collapse;font-size:.85rem}
+    th,td{padding:6px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
+    .muted{color:#666;font-size:.85rem}
+    .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.75rem;background:#e5e7eb}
+    .msg{padding:8px;border-radius:6px;margin-top:8px;font-size:.9rem}
+    .ok{background:#dcfce7;color:#166534}.err{background:#fee2e2;color:#991b1b}
+    nav button{margin-right:6px;padding:8px 12px;border:1px solid #ccc;background:#fff;border-radius:6px;cursor:pointer}
+    nav button.active{background:#2563eb;color:#fff;border-color:#2563eb}
   </style>
 </head>
 <body>
   <h1>CHKPS Client Portal</h1>
-  <div class="card" id="loginCard">
+  <div id="loginCard" class="card">
     <label>Email</label><input id="email" type="email">
     <label>Password</label><input id="password" type="password">
     <button id="loginBtn">Log in</button>
-    <div id="lmsg"></div>
+    <div id="lmsg" class="msg" style="display:none"></div>
   </div>
-  <div class="card" id="appCard" style="display:none">
-    <h2>My inventory on hand</h2>
-    <div id="inv"></div>
+  <div id="app" style="display:none">
+    <nav>
+      <button data-tab="inventory" class="active">My Inventory</button>
+      <button data-tab="orders">My Orders</button>
+      <button data-tab="neworder">New Order</button>
+    </nav>
+    <div class="card" id="content"></div>
+    <button id="logoutBtn" style="background:#6b7280">Log out</button>
   </div>
   <script src="config.js" onerror="console.warn('config.js missing')"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -33,21 +44,92 @@
   const cfg = window.CHKPS_CONFIG || {};
   const sb = cfg.SUPABASE_URL ? supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
   const loginCard=document.getElementById('loginCard');
-  const appCard=document.getElementById('appCard');
+  const app=document.getElementById('app');
+  const content=document.getElementById('content');
+  const lmsg=document.getElementById('lmsg');
+
   document.getElementById('loginBtn').onclick=async()=>{
     const {error}=await sb.auth.signInWithPassword({email:document.getElementById('email').value,password:document.getElementById('password').value});
-    if(error){document.getElementById('lmsg').textContent=error.message;return;}
-    loginCard.style.display='none'; appCard.style.display='block'; loadInv();
+    if(error){lmsg.textContent=error.message;lmsg.className='msg err';lmsg.style.display='block';return;}
+    loginCard.style.display='none'; app.style.display='block';
+    await loadTab('inventory');
   };
-  async function loadInv(){
-    const {data,error}=await sb.from('stock_ledger').select('txn_type,qty,products(sku)').order('created_at',{ascending:false}).limit(50);
-    if(error){document.getElementById('inv').textContent=error.message;return;}
-    let html='<table><tr><th>SKU</th><th>Type</th><th>Qty</th></tr>';
-    (data||[]).forEach(r=>{html+=`<tr><td>${r.products?.sku||''}</td><td>${r.txn_type}</td><td>${r.qty}</td></tr>`;});
-    html+='</table>';
-    document.getElementById('inv').innerHTML=html;
+  document.getElementById('logoutBtn').onclick=async()=>{ await sb.auth.signOut(); app.style.display='none'; loginCard.style.display='block'; };
+
+  async function loadTab(t){
+    document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));
+    if(t==='inventory') await loadInventory();
+    else if(t==='orders') await loadOrders();
+    else if(t==='neworder') await loadNewOrder();
   }
-  (async()=>{ if(sb){const {data:{session}}=await sb.auth.getSession(); if(session){loginCard.style.display='none';appCard.style.display='block';loadInv();}} })();
+  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>loadTab(b.dataset.tab));
+
+  async function loadInventory(){
+    const {data,error}=await sb.from('inventory_on_hand').select('sku,product_name,on_hand_qty,lot_code,location_code,last_activity');
+    if(error){content.innerHTML='<p class="err">'+error.message+'</p>';return;}
+    let html='<h3>My inventory on hand</h3><table><tr><th>SKU</th><th>Product</th><th>Lot</th><th>Location</th><th>On hand</th></tr>';
+    (data||[]).forEach(r=>{html+=`<tr><td>${r.sku}</td><td>${r.product_name}</td><td>${r.lot_code||'-'}</td><td>${r.location_code||'-'}</td><td>${r.on_hand_qty}</td></tr>`;});
+    html+='</table>';
+    if(!(data||[]).length) html+='<p class="muted">No inventory.</p>';
+    content.innerHTML=html;
+  }
+
+  async function loadOrders(){
+    const {data:orders,error}=await sb.from('orders').select('id,order_no,status,requested_ship_date,ship_to_name,created_at').order('created_at',{ascending:false});
+    if(error){content.innerHTML='<p class="err">'+error.message+'</p>';return;}
+    if(!(orders||[]).length){content.innerHTML='<p class="muted">No orders yet.</p>';return;}
+    const ids=orders.map(o=>o.id);
+    const {data:lines}=await sb.from('order_lines').select('order_id,qty_requested,qty_packed,status,products(sku)').in('order_id',ids);
+    const byOrder={};
+    (lines||[]).forEach(l=>{(byOrder[l.order_id]=byOrder[l.order_id]||[]).push(l);});
+    let html='<h3>My orders</h3><table><tr><th>Order #</th><th>Status</th><th>Ship date</th><th>Lines</th></tr>';
+    orders.forEach(o=>{
+      const ls=byOrder[o.id]||[];
+      const lh=ls.map(l=>`${l.products?.sku} x${l.qty_requested} (packed ${l.qty_packed})`).join('<br>');
+      html+=`<tr><td>${o.order_no}</td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${lh}</td></tr>`;
+    });
+    html+='</table>';
+    content.innerHTML=html;
+  }
+
+  async function loadNewOrder(){
+    const {data:products}=await sb.from('products').select('sku,name').order('sku');
+    let html='<h3>New order</h3>';
+    html+='<label>Requested ship date</label><input type="date" id="no_date">';
+    html+='<label>Ship-to name</label><input id="no_name">';
+    html+='<label>Ship-to address</label><textarea id="no_addr" rows="2"></textarea>';
+    html+='<div id="no_lines"></div>';
+    html+='<button id="addLineBtn" style="background:#6b7280">Add line</button>';
+    html+='<div id="no_msg" class="msg" style="display:none"></div>';
+    html+='<button id="submitOrderBtn">Submit order</button>';
+    content.innerHTML=html;
+    const lines=[];
+    const renderLines=()=>{
+      const c=document.getElementById('no_lines');
+      c.innerHTML=lines.map((l,i)=>`<div style="display:flex;gap:8px;margin-top:8px"><select data-i="${i}" class="no_sku" style="flex:2">${(products||[]).map(p=>`<option value="${p.sku}" ${p.sku===l.sku?'selected':''}>${p.sku} - ${p.name}</option>`).join('')}</select><input type="number" step="0.01" data-i="${i}" class="no_qty" value="${l.qty}" style="flex:1" placeholder="qty"><button class="small danger" data-rm="${i}" style="background:#dc2626">x</button></div>`).join('');
+      c.querySelectorAll('.no_sku').forEach(s=>s.onchange=e=>{lines[e.target.dataset.i].sku=e.target.value;});
+      c.querySelectorAll('.no_qty').forEach(q=>q.onchange=e=>{lines[e.target.dataset.i].qty=e.target.value;});
+      c.querySelectorAll('[data-rm]').forEach(b=>b.onclick=e=>{lines.splice(e.target.dataset.rm,1);renderLines();});
+    };
+    document.getElementById('addLineBtn').onclick=()=>{lines.push({sku:products?.[0]?.sku||'',qty:1});renderLines();};
+    lines.push({sku:products?.[0]?.sku||'',qty:1});
+    renderLines();
+    document.getElementById('submitOrderBtn').onclick=async()=>{
+      const msg=document.getElementById('no_msg');
+      const plines=lines.map(l=>({sku:l.sku,qty:l.qty}));
+      const {data,error}=await sb.rpc('submit_portal_order',{
+        p_requested_ship_date: document.getElementById('no_date').value||null,
+        p_ship_to_name: document.getElementById('no_name').value,
+        p_ship_to_address: document.getElementById('no_addr').value,
+        p_lines: plines
+      });
+      if(error){msg.textContent=error.message;msg.className='msg err';msg.style.display='block';return;}
+      msg.textContent='Order submitted: '+data.order_no;
+      msg.className='msg ok'; msg.style.display='block';
+    };
+  }
+
+  (async()=>{ if(sb){const {data:{session}}=await sb.auth.getSession(); if(session){loginCard.style.display='none';app.style.display='block';await loadTab('inventory');}} })();
   </script>
 </body>
 </html>

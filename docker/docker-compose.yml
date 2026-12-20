@@ -9,13 +9,11 @@ services:
     volumes:
       - ../web:/usr/share/nginx/html:ro
     restart: unless-stopped
-  # print-agent (Phase 5) will be added here; reuses CPS station pattern.
+  # print-agent (Phase 5): simplified ZPL labels, no scale/logos.
   # agent:
-  #   build: ../station
+  #   build: ../print-agent
   #   volumes:
   #     - agent-data:/data
-  #   environment:
-  #     - SUPABASE_URL=${SUPABASE_URL}
-  #     - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
+  #   restart: unless-stopped
 # volumes:
 #   agent-data:
