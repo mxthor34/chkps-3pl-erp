@@ -93,7 +93,8 @@
   async function loadOrders(){
     const {data:orders,error}=await sb.from('orders').select('id,order_no,status,requested_ship_date,ship_to_name,ship_to_address,contact_phone,created_at').order('created_at',{ascending:false});
     if(error){ordersContent.innerHTML='<p class="err">'+error.message+'</p>';return;}
-    let html='<h3>Upload orders (CSV)</h3>';
+    let html='<div class="card" style="background:#eff6ff;margin-bottom:12px"><strong>Connect Square</strong> to auto-import your Square POS orders daily.<br><button class="small" id="connectSquareBtn">Connect Square account</button> <span id="sqStatus" class="muted"></span></div>';
+    html+='<h3>Upload orders (CSV)</h3>';
     html+='<p class="muted">Columns: order_no, requested_ship_date, customer_name, ship_to_address, sku, qty, notes. Multiple rows with the same order_no become one order.</p>';
     html+='<input type="file" id="csvfile" accept=".csv"> <button class="small" id="previewBtn">Preview</button> <button class="small" id="importBtn" style="display:none">Import</button>';
     html+='<div id="csvmsg" class="msg" style="display:none"></div>';
@@ -116,6 +117,22 @@
     }
     ordersContent.innerHTML=html;
     wireCsv();
+    const csb=document.getElementById('connectSquareBtn');
+    if(csb) csb.onclick=async()=>{
+      const {data:{session}}=await sb.auth.getSession();
+      if(!session){alert('Please log in first');return;}
+      const clientId = (cfg.SQUARE_CLIENT_ID||'YOUR_SQUARE_APP_ID');
+      const state = session.user.id;
+      const scope = 'ORDERS_READ CUSTOMERS_READ MERCHANT_PROFILE_READ';
+      const url = 'https://connect.squareup.com/oauth2/authorize?client_id='+encodeURIComponent(clientId)+'&scope='+encodeURIComponent(scope)+'&session=false&state='+encodeURIComponent(state);
+      window.location.href = url;
+    };
+    // show connection status
+    const {data:conns}=await sb.from('square_connections').select('id,merchant_id,location_id,last_sync_at,active');
+    const ss=document.getElementById('sqStatus');
+    if(ss && conns && conns.length){
+      ss.textContent = 'Connected: '+conns.map(c=>c.merchant_id).join(', ')+' (last sync: '+(conns[0].last_sync_at||'never')+')';
+    }
   }
 
   function wireCsv(){

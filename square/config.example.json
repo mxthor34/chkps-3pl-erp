@@ -1,0 +1,5 @@
+{
+  "supabase_url": "http://localhost:8000",
+  "service_role_key": "YOUR-SERVICE-ROLE-KEY",
+  "supabase_anon_key": "YOUR-ANON-KEY"
+}
