@@ -275,6 +275,11 @@ begin
   for v_line in select * from jsonb_array_elements(p_lines) loop
     v_cat_id := coalesce(nullif(btrim(v_line->>'square_catalog_object_id'), ''), '');
     v_item_name := coalesce(nullif(btrim(v_line->>'square_item_name'), ''), 'Square Item');
+    -- append variation name (flavor) if present and different
+    if nullif(btrim(v_line->>'square_variation_name'), '') is not null
+       and btrim(v_line->>'square_variation_name') <> v_item_name then
+      v_item_name := v_item_name || ' - ' || btrim(v_line->>'square_variation_name');
+    end if;
 
     -- Auto-create a CHKPS product for this Square item if not already mapped.
     -- Each client gets their own SKU set (items are not interchangeable).
@@ -343,7 +348,7 @@ begin
     values (v_order_id, p_client_id,
             case when v_mapping is not null then v_mapping.product_id
                  else v_product_id end,
-            (v_line->>'qty')::numeric, coalesce(v_line->>'square_item_name',''),
+            (v_line->>'qty')::numeric, coalesce(v_line->>'square_item_name','') || CASE WHEN nullif(btrim(v_line->>'square_variation_name'),'') IS NOT NULL THEN ' (' || btrim(v_line->>'square_variation_name') || ')' ELSE '' END,
             v_cat_id);
   end loop;
 

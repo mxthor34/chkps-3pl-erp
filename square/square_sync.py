@@ -118,6 +118,7 @@ def map_order(sq_order, client_id, conn_id):
         lines.append({
             'square_catalog_object_id': li.get('catalog_object_id', ''),
             'square_item_name': li.get('name', ''),
+            'square_variation_name': li.get('variation_name', ''),
             'qty': qty,
             'unit_price': (li.get('base_price_money') or {}).get('amount')
         })
