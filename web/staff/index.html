@@ -156,8 +156,8 @@
       const ls=byOrder[o.id]||[];
       const linesHtml=ls.map(l=>`${l.products?.name||l.notes||l.products?.sku||''} x${l.qty_requested} (packed ${l.qty_packed})`).join('<br>');
       const shipTo=[o.ship_to_name,o.ship_to_address,o.contact_phone].filter(Boolean).join(' — ');
-      html+=`<tr><td>${o.clients?.name||''}</td><td>${o.order_no}</td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${shipTo}</td><td>${linesHtml}</td></tr>`;
-      html+=`<tr><td colspan="6" style="background:#f9fafb"><div style="padding:6px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center">`;
+      html+=`<tr style="border-top:3px solid #2563eb;background:#f0f5ff"><td>${o.clients?.name||''}</td><td><strong>${o.order_no}</strong></td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${shipTo}</td><td>${linesHtml}</td></tr>`;
+      html+=`<tr><td colspan="6" style="background:#f9fafb;border-bottom:2px solid #d1d5db"><div style="padding:6px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center">`;
       ls.forEach(l=>{
         if(l.status!=='shipped'){
           const packed = l.status==='packed';
