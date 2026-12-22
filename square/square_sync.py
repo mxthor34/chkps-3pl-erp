@@ -109,7 +109,7 @@ def main():
         try:
             detail = sb_rpc(cfg, 'get_square_connection', {'p_connection_id': conn_id})
             token = detail['access_token']
-            last_sync = args.since or detail.get('last_sync_at') or (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+            last_sync = args.since or detail.get('last_sync_at') or (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
             print(f'  last_sync: {last_sync}')
 
             orders = search_orders(token, detail['location_id'], last_sync)
