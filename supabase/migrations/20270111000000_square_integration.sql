@@ -214,6 +214,8 @@ declare
   v_line jsonb;
   v_mapping public.square_item_mappings;
   v_cat_id text;
+  v_item_name text;
+  v_sku text;
   v_product_id uuid;
   v_unmapped int := 0;
   v_created bool := false;
@@ -235,33 +237,75 @@ begin
 
   for v_line in select * from jsonb_array_elements(p_lines) loop
     v_cat_id := coalesce(nullif(btrim(v_line->>'square_catalog_object_id'), ''), '');
+    v_item_name := coalesce(nullif(btrim(v_line->>'square_item_name'), ''), 'Square Item');
 
+    -- Auto-create a CHKPS product for this Square item if not already mapped.
+    -- Each client gets their own SKU set (items are not interchangeable).
     if v_cat_id <> '' then
-      -- upsert mapping record (tag unmapped if no product yet)
-      insert into public.square_item_mappings (client_id, square_catalog_object_id, square_item_name, status)
-      values (p_client_id, v_cat_id, coalesce(v_line->>'square_item_name',''), 'unmapped')
-      on conflict (client_id, square_catalog_object_id) do update set
-        square_item_name = excluded.square_item_name,
-        updated_at = now();
-
       select * into v_mapping from public.square_item_mappings
        where client_id = p_client_id and square_catalog_object_id = v_cat_id;
-    else
-      v_mapping := null;
-    end if;
 
-    if v_mapping is null or v_mapping.product_id is null then
-      v_unmapped := v_unmapped + 1;
-      if v_mapping is not null then
-        update public.square_item_mappings set status='unmapped' where id = v_mapping.id;
+      if v_mapping is null then
+        -- generate a unique SKU for this client+square item
+        v_sku := 'SQ-' || v_cat_id;
+        -- ensure uniqueness within client
+        if exists (select 1 from public.products where client_id = p_client_id and sku = v_sku) then
+          v_sku := 'SQ-' || v_cat_id || '-' || substr(md5(random()::text), 1, 6);
+        end if;
+
+        insert into public.products (client_id, sku, name)
+        values (p_client_id, v_sku, v_item_name)
+        on conflict (client_id, sku) do nothing;
+
+        select id into v_product_id from public.products
+         where client_id = p_client_id and sku = v_sku;
+
+        insert into public.square_item_mappings (client_id, square_catalog_object_id, square_item_name, product_id, status)
+        values (p_client_id, v_cat_id, v_item_name, v_product_id, 'mapped')
+        on conflict (client_id, square_catalog_object_id) do update set
+          square_item_name = excluded.square_item_name,
+          product_id = coalesce(public.square_item_mappings.product_id, excluded.product_id),
+          status = 'mapped',
+          updated_at = now();
+
+        select * into v_mapping from public.square_item_mappings
+         where client_id = p_client_id and square_catalog_object_id = v_cat_id;
+      elsif v_mapping.product_id is null then
+        -- mapping exists but no product yet; create one
+        v_sku := 'SQ-' || v_cat_id;
+        if exists (select 1 from public.products where client_id = p_client_id and sku = v_sku) then
+          v_sku := 'SQ-' || v_cat_id || '-' || substr(md5(random()::text), 1, 6);
+        end if;
+        insert into public.products (client_id, sku, name)
+        values (p_client_id, v_sku, v_item_name)
+        on conflict (client_id, sku) do nothing;
+        select id into v_product_id from public.products
+         where client_id = p_client_id and sku = v_sku;
+        update public.square_item_mappings
+           set product_id = v_product_id, status = 'mapped', square_item_name = v_item_name, updated_at = now()
+         where id = v_mapping.id;
+        select * into v_mapping from public.square_item_mappings
+         where client_id = p_client_id and square_catalog_object_id = v_cat_id;
+      else
+        -- already mapped; update name if changed
+        update public.square_item_mappings set square_item_name = v_item_name, updated_at = now()
+         where id = v_mapping.id;
       end if;
     else
-      update public.square_item_mappings set status='mapped' where id = v_mapping.id;
+      -- no catalog id (custom amount / manual item): create a generic product
+      v_sku := 'SQ-CUSTOM-' || substr(md5(random()::text), 1, 8);
+      insert into public.products (client_id, sku, name)
+      values (p_client_id, v_sku, v_item_name)
+      on conflict (client_id, sku) do nothing;
+      select id into v_product_id from public.products
+       where client_id = p_client_id and sku = v_sku;
+      v_mapping := null;
     end if;
 
     insert into public.order_lines (order_id, client_id, product_id, qty_requested, notes, square_catalog_object_id)
     values (v_order_id, p_client_id,
-            case when v_mapping is not null then v_mapping.product_id else null end,
+            case when v_mapping is not null then v_mapping.product_id
+                 else v_product_id end,
             (v_line->>'qty')::numeric, coalesce(v_line->>'square_item_name',''),
             v_cat_id);
   end loop;
