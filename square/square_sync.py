@@ -24,7 +24,10 @@ def sb_rpc(cfg, fn, payload, use_service=True):
     req.add_header('Authorization', 'Bearer ' + key)
     req.add_header('Content-Type', 'application/json')
     with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read())
+        body = resp.read()
+        if not body:
+            return None
+        return json.loads(body)
 
 def square_request(access_token, method, path, body=None):
     url = 'https://connect.squareup.com' + path
@@ -34,7 +37,10 @@ def square_request(access_token, method, path, body=None):
     req.add_header('Square-Version', '2024-01-18')
     req.add_header('Content-Type', 'application/json')
     with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read())
+        body = resp.read()
+        if not body:
+            return None
+        return json.loads(body)
 
 def search_orders(access_token, location_id, start_at):
     orders = []
@@ -118,7 +124,13 @@ def main():
                         updated += 1
                 except Exception as e:
                     errors += 1
-                    print(f'    error importing {sq.get("id")}: {e}')
+                    if errors <= 5:
+                        print(f'    error importing {sq.get("id")}: {e}')
+                        if hasattr(e, 'read'):
+                            try:
+                                print(f'      body: {e.read().decode()[:500]}')
+                            except Exception:
+                                pass
 
             new_last = datetime.now(timezone.utc).isoformat()
             sb_rpc(cfg, 'update_square_last_sync', {'p_connection_id': conn_id, 'p_last_sync_at': new_last})

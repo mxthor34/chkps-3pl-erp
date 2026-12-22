@@ -191,7 +191,7 @@ create table if not exists public.orders (
   status               text not null default 'new'
                          check (status in ('new','packed','shipped','delivered','cancelled')),
   source               text not null default 'manual'
-                         check (source in ('manual','csv','portal')),
+                         check (source in ('manual','csv','portal','square')),
   notes                text not null default '',
   created_at           timestamptz not null default now(),
   updated_at           timestamptz not null default now(),

@@ -232,6 +232,14 @@ begin
   for v_line in select * from jsonb_array_elements(p_lines) loop
     select * into v_ol from public.order_lines where id = (v_line->>'order_line_id')::uuid;
     if not found then raise exception 'ORDER_LINE_NOT_FOUND'; end if;
+    -- resolve product from Square mapping if not yet mapped
+    if v_ol.product_id is null and v_ol.square_catalog_object_id <> '' then
+      select product_id into v_ol.product_id
+        from public.square_item_mappings
+       where client_id = v_order.client_id
+         and square_catalog_object_id = v_ol.square_catalog_object_id;
+    end if;
+    if v_ol.product_id is null then raise exception 'PRODUCT_NOT_MAPPED'; end if;
     v_qty := (v_line->>'qty')::numeric;
     if v_qty <= 0 then raise exception 'INVALID_SHIP_QTY'; end if;
 

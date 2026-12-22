@@ -213,6 +213,7 @@ declare
   v_order_no text;
   v_line jsonb;
   v_mapping public.square_item_mappings;
+  v_cat_id text;
   v_product_id uuid;
   v_unmapped int := 0;
   v_created bool := false;
@@ -233,26 +234,36 @@ begin
   returning id into v_order_id;
 
   for v_line in select * from jsonb_array_elements(p_lines) loop
-    -- upsert mapping record (tag unmapped if no product yet)
-    insert into public.square_item_mappings (client_id, square_catalog_object_id, square_item_name, status)
-    values (p_client_id, v_line->>'square_catalog_object_id', coalesce(v_line->>'square_item_name',''), 'unmapped')
-    on conflict (client_id, square_catalog_object_id) do update set
-      square_item_name = excluded.square_item_name,
-      updated_at = now();
+    v_cat_id := coalesce(nullif(btrim(v_line->>'square_catalog_object_id'), ''), '');
 
-    select * into v_mapping from public.square_item_mappings
-     where client_id = p_client_id and square_catalog_object_id = (v_line->>'square_catalog_object_id');
+    if v_cat_id <> '' then
+      -- upsert mapping record (tag unmapped if no product yet)
+      insert into public.square_item_mappings (client_id, square_catalog_object_id, square_item_name, status)
+      values (p_client_id, v_cat_id, coalesce(v_line->>'square_item_name',''), 'unmapped')
+      on conflict (client_id, square_catalog_object_id) do update set
+        square_item_name = excluded.square_item_name,
+        updated_at = now();
 
-    if v_mapping.product_id is null then
+      select * into v_mapping from public.square_item_mappings
+       where client_id = p_client_id and square_catalog_object_id = v_cat_id;
+    else
+      v_mapping := null;
+    end if;
+
+    if v_mapping is null or v_mapping.product_id is null then
       v_unmapped := v_unmapped + 1;
-      update public.square_item_mappings set status='unmapped' where id = v_mapping.id;
+      if v_mapping is not null then
+        update public.square_item_mappings set status='unmapped' where id = v_mapping.id;
+      end if;
     else
       update public.square_item_mappings set status='mapped' where id = v_mapping.id;
     end if;
 
-    insert into public.order_lines (order_id, client_id, product_id, qty_requested, notes)
-    values (v_order_id, p_client_id, v_mapping.product_id,
-            (v_line->>'qty')::numeric, coalesce(v_line->>'square_item_name',''));
+    insert into public.order_lines (order_id, client_id, product_id, qty_requested, notes, square_catalog_object_id)
+    values (v_order_id, p_client_id,
+            case when v_mapping is not null then v_mapping.product_id else null end,
+            (v_line->>'qty')::numeric, coalesce(v_line->>'square_item_name',''),
+            v_cat_id);
   end loop;
 
   return jsonb_build_object('status','created','order_id',v_order_id,'unmapped',v_unmapped);
