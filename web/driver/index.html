@@ -22,22 +22,45 @@
 </head>
 <body>
   <h1>CHKPS Driver Check-off</h1>
-  <div class="card">
-    <label>Route</label>
-    <select id="routeSel"><option value="">Select route…</option></select>
-    <label>Driver name</label>
-    <input id="driverName" placeholder="Your name">
+  <div id="loginCard" class="card">
+    <label>Email</label><input id="email" type="email">
+    <label>Password</label><input id="password" type="password">
+    <button id="loginBtn">Log in</button>
+    <div id="lmsg" class="msg" style="display:none"></div>
   </div>
-  <div id="stops"></div>
-  <div id="msg" class="msg" style="display:none"></div>
+  <div id="app" style="display:none">
+    <div class="card">
+      <label>Route</label>
+      <select id="routeSel"><option value="">Select route…</option></select>
+      <label>Driver name</label>
+      <input id="driverName" placeholder="Your name">
+    </div>
+    <div id="stops"></div>
+    <div id="msg" class="msg" style="display:none"></div>
+    <button id="logoutBtn" style="background:#6b7280">Log out</button>
+  </div>
   <script src="config.js" onerror="console.warn('config.js missing')"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
   const cfg = window.CHKPS_CONFIG || {};
   const sb = cfg.SUPABASE_URL ? supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
+  const loginCard=document.getElementById('loginCard');
+  const app=document.getElementById('app');
   const stopsDiv=document.getElementById('stops');
   const msg=document.getElementById('msg');
+  const lmsg=document.getElementById('lmsg');
   function show(t,cls){msg.textContent=t;msg.className='msg '+cls;msg.style.display='block';}
+
+  document.getElementById('loginBtn').onclick=async()=>{
+    const {error,data}=await sb.auth.signInWithPassword({email:document.getElementById('email').value,password:document.getElementById('password').value});
+    if(error){lmsg.textContent=error.message;lmsg.className='msg err';lmsg.style.display='block';return;}
+    const {data:isStaff}=await sb.rpc('is_chkps_staff');
+    if(!isStaff){ await sb.auth.signOut(); lmsg.textContent='Staff account required.'; lmsg.className='msg err';lmsg.style.display='block';return;}
+    loginCard.style.display='none'; app.style.display='block';
+    await loadRoutes();
+  };
+  document.getElementById('logoutBtn').onclick=async()=>{ await sb.auth.signOut(); app.style.display='none'; loginCard.style.display='block'; };
+  (async()=>{ if(sb){const {data:{session}}=await sb.auth.getSession(); if(session){const {data:isStaff}=await sb.rpc('is_chkps_staff'); if(!isStaff){ await sb.auth.signOut(); return; } loginCard.style.display='none';app.style.display='block';await loadRoutes();}} })();
 
   async function loadRoutes(){
     if(!sb) return;
@@ -50,9 +73,11 @@
   async function loadStops(){
     const rid=document.getElementById('routeSel').value;
     if(!rid){stopsDiv.innerHTML='';return;}
+    const {data:route}=await sb.from('delivery_routes').select('pickup_warehouse_id,warehouses(name,code,lat,lon)').eq('id',rid).single();
     const {data,error}=await sb.from('delivery_stops').select('id,seq,status,proof_url,driver_notes,shipments(id,carrier,tracking,clients(name),orders(order_no,ship_to_name,ship_to_address,contact_phone))').eq('route_id',rid).order('seq');
     if(error){stopsDiv.innerHTML='<p class="err">'+error.message+'</p>';return;}
     let html='';
+    if(route?.warehouses){ html+=`<div class="card" style="background:#eff6ff"><strong>Start at (pickup):</strong> ${route.warehouses.name} (${route.warehouses.code})</div>`; }
     (data||[]).forEach(s=>{
       const sh=s.shipments||{};
       const shipTo=[sh.orders?.ship_to_name,sh.orders?.ship_to_address,sh.orders?.contact_phone].filter(Boolean).join(' — ');
@@ -68,7 +93,6 @@
       html+='</div>';
     });
     stopsDiv.innerHTML=html;
-    // wire
     stopsDiv.querySelectorAll('[data-del]').forEach(btn=>{
       btn.onclick=async()=>{
         const sid=btn.dataset.del;
@@ -97,7 +121,7 @@
         const driver=document.getElementById('driverName').value;
         const {error}=await sb.rpc('mark_delivery_stop',{p_stop_id:sid,p_status:'shipped',p_proof_url:null,p_driver_notes:notes||null,p_driver:driver||null});
         if(error){show(error.message,'err');return;}
-        show('Marked shipped (carrier)','ok');
+        show('Marked shipped (dropped at UPS)','ok');
         await loadStops();
       };
     });
@@ -115,7 +139,6 @@
   }
 
   document.getElementById('routeSel').onchange=loadStops;
-  loadRoutes();
   </script>
 </body>
 </html>
