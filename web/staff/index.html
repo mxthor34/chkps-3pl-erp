@@ -37,6 +37,7 @@
     <nav>
       <button data-tab="receiving">Receiving</button>
       <button data-tab="clients">Clients</button>
+      <button data-tab="square">Square Items</button>
       <button data-tab="inventory" class="active">Inventory</button>
       <button data-tab="cyclecount">Cycle Count</button>
       <button data-tab="orders">Orders</button>
@@ -75,6 +76,7 @@
     else if(t==='delivery') await loadDelivery();
     else if(t==='receiving') await loadReceiving();
     else if(t==='clients') await loadClients();
+    else if(t==='square') await loadSquareItems();
     else content.innerHTML='<p class="muted">'+t+' module coming soon.</p>';
   }
   document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>loadTab(b.dataset.tab));
@@ -363,6 +365,69 @@
         if(!res.ok){msg.textContent=j.error||'Failed';msg.className='msg err';msg.style.display='block';return;}
         msg.textContent='Portal user created: '+j.email; msg.className='msg ok'; msg.style.display='block';
         await loadClients();
+      };
+    });
+  }
+
+  // ---------- Square Items ----------
+  async function loadSquareItems(){
+    if(!sb){content.textContent='Configuration missing';return;}
+    const {data:items,error}=await sb.from('square_unmapped_items').select('*').order('client_name').order('square_item_name');
+    if(error){content.innerHTML='<p class="err">'+error.message+'</p>';return;}
+    const {data:clients}=await sb.from('clients').select('id,name,code').order('name');
+    const {data:products}=await sb.from('products').select('id,sku,name,client_id').order('sku');
+    const byClient={};
+    (products||[]).forEach(p=>{(byClient[p.client_id]=byClient[p.client_id]||[]).push(p);});
+    let html='<div id="sqmsg" class="msg" style="display:none"></div>';
+    html+='<h3>Unmapped Square items (need review)</h3>';
+    if(!(items||[]).length){ html+='<p class="muted">No unmapped items. All Square SKUs are mapped.</p>'; }
+    else {
+      html+='<table><tr><th>Client</th><th>Square item</th><th>Catalog ID</th><th>Map to product</th><th></th></tr>';
+      (items||[]).forEach(it=>{
+        const opts=(byClient[it.client_id]||[]).map(p=>`<option value="${p.id}">${p.sku} - ${p.name}</option>`).join('');
+        html+=`<tr><td>${it.client_name}</td><td>${it.square_item_name}</td><td style="font-size:.7rem">${it.square_catalog_object_id}</td><td><select data-map="${it.id}" data-client="${it.client_id}" style="width:100%"><option value="">-- select product --</option>${opts}</select></td><td><button class="small" data-mapbtn="${it.id}">Map</button> <button class="small" style="background:#6b7280" data-create="${it.id}" data-client="${it.client_id}" data-sqname="${it.square_item_name}" data-sqid="${it.square_catalog_object_id}">+ New product</button></td></tr>`;
+      });
+      html+='</table>';
+    }
+    // mapped items
+    const {data:mapped}=await sb.from('square_item_mappings').select('square_item_name,square_catalog_object_id,status,products(sku,name),clients(name)').eq('status','mapped').order('clients(name)');
+    if(mapped&&mapped.length){
+      html+='<h3 style="margin-top:16px">Mapped items</h3>';
+      html+='<table><tr><th>Client</th><th>Square item</th><th>Mapped to</th></tr>';
+      mapped.forEach(m=>{ html+=`<tr><td>${m.clients?.name||''}</td><td>${m.square_item_name}</td><td>${m.products?.sku||''} - ${m.products?.name||''}</td></tr>`; });
+      html+='</table>';
+    }
+    content.innerHTML=html;
+    // wire map buttons
+    content.querySelectorAll('[data-mapbtn]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const mid=btn.dataset.mapbtn;
+        const sel=content.querySelector(`[data-map="${mid}"]`);
+        const pid=sel.value;
+        if(!pid){alert('Select a product');return;}
+        const {error}=await sb.from('square_item_mappings').update({product_id:pid,status:'mapped'}).eq('id',mid);
+        if(error){alert(error.message);return;}
+        const msg=document.getElementById('sqmsg'); msg.textContent='Mapped. Existing order lines backfilled.'; msg.className='msg ok'; msg.style.display='block';
+        await loadSquareItems();
+      };
+    });
+    // wire create product buttons
+    content.querySelectorAll('[data-create]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const clientId=btn.dataset.client;
+        const sqName=btn.dataset.sqname;
+        const sqId=btn.dataset.sqid;
+        const sku=prompt('New product SKU (for client):');
+        if(!sku) return;
+        const name=prompt('Product name:', sqName)||sqName;
+        const {data:prod,error:e1}=await sb.from('products').insert({client_id:clientId,sku:sku.trim(),name:name.trim()}).select('id').single();
+        if(e1){alert(e1.message);return;}
+        // map the square item to the new product
+        const mid=btn.dataset.create;
+        const {error:e2}=await sb.from('square_item_mappings').update({product_id:prod.id,status:'mapped'}).eq('id',mid);
+        if(e2){alert(e2.message);return;}
+        const msg=document.getElementById('sqmsg'); msg.textContent='Product created and mapped.'; msg.className='msg ok'; msg.style.display='block';
+        await loadSquareItems();
       };
     });
   }
