@@ -42,5 +42,5 @@ $$;
 revoke all on function public.build_delivery_route(date, text, jsonb, uuid) from public, anon;
 grant execute on function public.build_delivery_route(date, text, jsonb, uuid) to authenticated;
 
--- seed Richmond warehouse coords
-update public.warehouses set lat=37.5407, lon=-77.4360 where code='RCH' and lat is null;
+-- seed Richmond warehouse coords (100 S Providence Rd, Richmond VA 23236)
+update public.warehouses set name='Richmond VA Hub (100 S Providence Rd)', lat=37.4818139, lon=-77.5587214 where code='RCH';

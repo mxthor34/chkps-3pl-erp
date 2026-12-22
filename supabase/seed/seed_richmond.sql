@@ -2,7 +2,8 @@
 -- Safe to re-run (uses ON CONFLICT where possible).
 
 -- Warehouse + location
-insert into public.warehouses (name, code) values ('Richmond VA Hub','RCH') on conflict (code) do nothing;
+insert into public.warehouses (name, code) values ('Richmond VA Hub (100 S Providence Rd)','RCH') on conflict (code) do nothing;
+update public.warehouses set lat=37.4818139, lon=-77.5587214 where code='RCH' and lat is null;
 insert into public.locations (warehouse_id, code, name)
 select w.id, 'RCV', 'Receiving dock' from public.warehouses w where w.code='RCH'
 on conflict (warehouse_id, code) do nothing;
