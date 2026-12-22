@@ -234,6 +234,8 @@ create or replace function public.import_square_order(
   p_created_at timestamptz,
   p_state text,
   p_customer_name text,
+  p_ship_to_address text,
+  p_contact_phone text,
   p_lines jsonb  -- [{square_catalog_object_id, square_item_name, qty, unit_price}]
 ) returns jsonb
 language plpgsql
@@ -263,9 +265,11 @@ begin
   v_order_no := 'SQ-' || p_square_order_id;
 
   insert into public.orders (client_id, order_no, requested_ship_date, source,
-                             ship_to_name, external_source, external_id, status)
+                             ship_to_name, ship_to_address, contact_phone,
+                             external_source, external_id, status)
   values (p_client_id, v_order_no, p_created_at::date, 'square',
-          coalesce(p_customer_name,''), 'square', p_square_order_id, 'new')
+          coalesce(p_customer_name,''), coalesce(p_ship_to_address,''),
+          coalesce(p_contact_phone,''), 'square', p_square_order_id, 'new')
   returning id into v_order_id;
 
   for v_line in select * from jsonb_array_elements(p_lines) loop
@@ -358,5 +362,5 @@ grant execute on function public.list_square_connections() to service_role;
 grant execute on function public.update_square_last_sync(uuid,timestamptz) to service_role;
 
 -- import_square_order: callable by service role (sync script) and staff (manual)
-revoke all on function public.import_square_order(uuid,uuid,text,timestamptz,text,text,jsonb) from public, anon;
-grant execute on function public.import_square_order(uuid,uuid,text,timestamptz,text,text,jsonb) to authenticated, service_role;
+revoke all on function public.import_square_order(uuid,uuid,text,timestamptz,text,text,text,text,jsonb) from public, anon;
+grant execute on function public.import_square_order(uuid,uuid,text,timestamptz,text,text,text,text,jsonb) to authenticated, service_role;

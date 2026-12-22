@@ -72,6 +72,41 @@ def search_orders(access_token, location_id, start_at):
         time.sleep(0.2)  # be polite
     return orders
 
+def extract_fulfillment_address(sq_order):
+    """Extract ship-to name, address, and phone from Square order fulfillments."""
+    name = ''
+    address = ''
+    phone = ''
+    for f in sq_order.get('fulfillments', []) or []:
+        details = f.get('shipment_details') or f.get('delivery_details') or {}
+        recipient = details.get('recipient', {}) or {}
+        if not name:
+            name = recipient.get('display_name', '') or ''
+        addr = recipient.get('address', {}) or {}
+        if addr and not address:
+            parts = []
+            if addr.get('address_line_1'):
+                parts.append(addr['address_line_1'])
+            if addr.get('address_line_2'):
+                parts.append(addr['address_line_2'])
+            if addr.get('locality'):
+                parts.append(addr['locality'])
+            if addr.get('administrative_district_level_1'):
+                parts.append(addr['administrative_district_level_1'])
+            if addr.get('postal_code'):
+                parts.append(addr['postal_code'])
+            address = ', '.join(parts)
+        if not phone:
+            phone = recipient.get('phone_number', '') or ''
+    # fallback to order-level customer details
+    if not name:
+        cust = sq_order.get('customer_details') or {}
+        name = cust.get('buyer_email', '') or ''
+    if not phone:
+        cust = sq_order.get('customer_details') or {}
+        phone = cust.get('buyer_phone_number', '') or ''
+    return name, address, phone
+
 def map_order(sq_order, client_id, conn_id):
     lines = []
     for li in sq_order.get('line_items', []):
@@ -86,14 +121,17 @@ def map_order(sq_order, client_id, conn_id):
             'qty': qty,
             'unit_price': (li.get('base_price_money') or {}).get('amount')
         })
-    cust = (sq_order.get('customer_details') or {}).get('buyer_email') or ''
+    ship_to_name, ship_to_address, contact_phone = extract_fulfillment_address(sq_order)
+    cust_name = ship_to_name or (sq_order.get('customer_details') or {}).get('buyer_email') or ''
     return {
         'p_connection_id': conn_id,
         'p_client_id': client_id,
         'p_square_order_id': sq_order['id'],
         'p_created_at': sq_order.get('created_at'),
         'p_state': sq_order.get('state', ''),
-        'p_customer_name': cust,
+        'p_customer_name': cust_name,
+        'p_ship_to_address': ship_to_address,
+        'p_contact_phone': contact_phone,
         'p_lines': lines
     }
 
