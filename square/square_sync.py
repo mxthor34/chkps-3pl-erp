@@ -126,13 +126,11 @@ def main():
                 sq_created = sq.get('created_at', '')
                 if sq_created and sq_created < last_sync:
                     continue
-                # Only sync orders CHKPS fulfills: delivery, shipment, or unfulfilled
-                # (bulk/invoice) orders. Skip pick-up (in-house) orders.
+                # Only sync delivery or shipping orders. Skip pick-up and
+                # unfulfilled/empty/invoice orders (not delivery or shipping).
                 fulfillments = sq.get('fulfillments', []) or []
                 ftypes = [f.get('type') for f in fulfillments]
-                if fulfillments and all(t == 'PICKUP' for t in ftypes):
-                    continue
-                if not sq.get('line_items'):
+                if not any(t in ('DELIVERY', 'SHIPMENT') for t in ftypes):
                     continue
                 if sq.get('state') == 'CANCELED':
                     continue
