@@ -103,13 +103,13 @@
     if(!(orders||[]).length){ html+='<p class="muted">No orders yet.</p>'; }
     else {
       const ids=orders.map(o=>o.id);
-      const {data:lines}=await sb.from('order_lines').select('order_id,qty_requested,qty_packed,status,products(sku)').in('order_id',ids);
+      const {data:lines}=await sb.from('order_lines').select('order_id,qty_requested,qty_packed,status,products(sku,name)').in('order_id',ids);
       const byOrder={};
       (lines||[]).forEach(l=>{(byOrder[l.order_id]=byOrder[l.order_id]||[]).push(l);});
       html+='<table><tr><th>Order #</th><th>Status</th><th>Ship date</th><th>Ship to</th><th>Lines</th></tr>';
       orders.forEach(o=>{
         const ls=byOrder[o.id]||[];
-        const lh=ls.map(l=>`${l.products?.sku} x${l.qty_requested} (packed ${l.qty_packed})`).join('<br>');
+        const lh=ls.map(l=>`${l.products?.name||l.products?.sku} x${l.qty_requested} (packed ${l.qty_packed})`).join('<br>');
         const shipTo=[o.ship_to_name,o.ship_to_address,o.contact_phone].filter(Boolean).join(' — ');
         html+=`<tr><td>${o.order_no}</td><td><span class="badge">${o.status}</span></td><td>${o.requested_ship_date||''}</td><td>${shipTo}</td><td>${lh}</td></tr>`;
       });
