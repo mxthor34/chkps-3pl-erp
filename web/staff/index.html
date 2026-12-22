@@ -36,6 +36,7 @@
     <p class="muted" id="whoami" style="margin:0 0 8px"></p>
     <nav>
       <button data-tab="receiving">Receiving</button>
+      <button data-tab="clients">Clients</button>
       <button data-tab="inventory" class="active">Inventory</button>
       <button data-tab="cyclecount">Cycle Count</button>
       <button data-tab="orders">Orders</button>
@@ -73,6 +74,7 @@
     else if(t==='orders') await loadOrders();
     else if(t==='delivery') await loadDelivery();
     else if(t==='receiving') await loadReceiving();
+    else if(t==='clients') await loadClients();
     else content.innerHTML='<p class="muted">'+t+' module coming soon.</p>';
   }
   document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>loadTab(b.dataset.tab));
@@ -299,6 +301,70 @@
       } catch(e){msg.textContent=e.message;msg.className='msg err';msg.style.display='block';}
       finally{btn.disabled=false;}
     };
+  }
+
+  // ---------- Clients ----------
+  async function loadClients(){
+    if(!sb){content.textContent='Configuration missing';return;}
+    const {data:clients,error}=await sb.from('clients').select('id,name,code,contact,email,active').order('name');
+    if(error){content.innerHTML='<p class="err">'+error.message+'</p>';return;}
+    let html='<div id="clmsg" class="msg" style="display:none"></div>';
+    html+='<h3>Create client</h3>';
+    html+='<label>Name</label><input id="cl_name" placeholder="Acme Foods LLC">';
+    html+='<label>Code</label><input id="cl_code" placeholder="ACME">';
+    html+='<label>Contact</label><input id="cl_contact" placeholder="Jane Doe">';
+    html+='<label>Email</label><input id="cl_email" type="email" placeholder="orders@acme.example">';
+    html+='<button class="primary" id="cl_create">Create client</button>';
+    html+='<h3 style="margin-top:16px">Existing clients</h3>';
+    if(!(clients||[]).length){ html+='<p class="muted">No clients yet.</p>'; }
+    else {
+      html+='<table><tr><th>Name</th><th>Code</th><th>Contact</th><th>Email</th><th>Portal user</th><th></th></tr>';
+      for(const c of clients){
+        // check if client has a portal user
+        const {data:cu}=await sb.from('client_users').select('user_id').eq('client_id',c.id).limit(1);
+        const hasUser = (cu||[]).length>0;
+        html+=`<tr><td>${c.name}</td><td>${c.code}</td><td>${c.contact||''}</td><td>${c.email||''}</td><td>${hasUser?'Yes':'No'}</td><td>${!hasUser?`<button class="small" data-invite="${c.id}" data-name="${c.name}">Invite portal user</button>`:''}</td></tr>`;
+      }
+      html+='</table>';
+    }
+    content.innerHTML=html;
+    document.getElementById('cl_create').onclick=async()=>{
+      const btn=document.getElementById('cl_create'); btn.disabled=true;
+      const msg=document.getElementById('clmsg');
+      try {
+        const {data,error}=await sb.from('clients').insert({
+          name:document.getElementById('cl_name').value.trim(),
+          code:document.getElementById('cl_code').value.trim(),
+          contact:document.getElementById('cl_contact').value.trim(),
+          email:document.getElementById('cl_email').value.trim()
+        }).select('id').single();
+        if(error){msg.textContent=error.message;msg.className='msg err';msg.style.display='block';return;}
+        msg.textContent='Client created.'; msg.className='msg ok'; msg.style.display='block';
+        await loadClients();
+      } catch(e){msg.textContent=e.message;msg.className='msg err';msg.style.display='block';}
+      finally{btn.disabled=false;}
+    };
+    content.querySelectorAll('[data-invite]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const clientId=btn.dataset.invite;
+        const clientName=btn.dataset.name;
+        const email=prompt('Portal user email for '+clientName);
+        if(!email) return;
+        const password=prompt('Password (min 6 chars)');
+        if(!password) return;
+        const {data:{session}}=await sb.auth.getSession();
+        const res=await fetch(cfg.SUPABASE_URL+'/functions/v1/create-client-user',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+(session?.access_token||''),'apikey':cfg.SUPABASE_ANON_KEY},
+          body:JSON.stringify({client_id:clientId,email,password})
+        });
+        const j=await res.json();
+        const msg=document.getElementById('clmsg');
+        if(!res.ok){msg.textContent=j.error||'Failed';msg.className='msg err';msg.style.display='block';return;}
+        msg.textContent='Portal user created: '+j.email; msg.className='msg ok'; msg.style.display='block';
+        await loadClients();
+      };
+    });
   }
 
   // ---------- Delivery ----------
