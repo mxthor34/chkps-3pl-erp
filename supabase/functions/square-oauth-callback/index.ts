@@ -35,7 +35,8 @@ async function squareLocations(accessToken: string) {
   });
   if (!res.ok) throw new Error("locations fetch failed: " + (await res.text()));
   const j = await res.json();
-  return (j.locations || [])[0];
+  // return ALL active locations (not just the first)
+  return (j.locations || []).filter((l: { status?: string }) => l.status === "ACTIVE");
 }
 
 async function rpc(name: string, body: Record<string, unknown>) {
@@ -78,20 +79,22 @@ export default {
       if (!users || !users.length) throw new Error("no client linked to user");
       const clientId = users[0].client_id;
 
-      const loc = await squareLocations(accessToken);
-      if (!loc) throw new Error("no Square location found");
+      const locs = await squareLocations(accessToken);
+      if (!locs.length) throw new Error("no active Square locations found");
 
-      await rpc("upsert_square_connection", {
-        p_client_id: clientId,
-        p_merchant_id: tok.merchant_id ?? "",
-        p_location_id: loc.id,
-        p_access_token: accessToken,
-        p_refresh_token: refreshToken,
-        p_expires_at: expiresAt,
-        p_scopes: scopes,
-      });
+      for (const loc of locs) {
+        await rpc("upsert_square_connection", {
+          p_client_id: clientId,
+          p_merchant_id: tok.merchant_id ?? "",
+          p_location_id: loc.id,
+          p_access_token: accessToken,
+          p_refresh_token: refreshToken,
+          p_expires_at: expiresAt,
+          p_scopes: scopes,
+        });
+      }
 
-      return Response.redirect(PORTAL_URL + "?square=connected", 302);
+      return Response.redirect(PORTAL_URL + "?square=connected&locations=" + locs.length, 302);
     } catch (e) {
       console.error(e);
       return Response.redirect(PORTAL_URL + "?square=error&reason=" + encodeURIComponent(String(e)), 302);

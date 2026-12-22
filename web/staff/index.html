@@ -38,6 +38,7 @@
       <button data-tab="receiving">Receiving</button>
       <button data-tab="clients">Clients</button>
       <button data-tab="square">Square Items</button>
+      <button data-tab="squareconn">Square Connections</button>
       <button data-tab="inventory" class="active">Inventory</button>
       <button data-tab="cyclecount">Cycle Count</button>
       <button data-tab="orders">Orders</button>
@@ -77,6 +78,7 @@
     else if(t==='receiving') await loadReceiving();
     else if(t==='clients') await loadClients();
     else if(t==='square') await loadSquareItems();
+    else if(t==='squareconn') await loadSquareConnections();
     else content.innerHTML='<p class="muted">'+t+' module coming soon.</p>';
   }
   document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>loadTab(b.dataset.tab));
@@ -365,6 +367,31 @@
         if(!res.ok){msg.textContent=j.error||'Failed';msg.className='msg err';msg.style.display='block';return;}
         msg.textContent='Portal user created: '+j.email; msg.className='msg ok'; msg.style.display='block';
         await loadClients();
+      };
+    });
+  }
+
+  // ---------- Square Connections ----------
+  async function loadSquareConnections(){
+    if(!sb){content.textContent='Configuration missing';return;}
+    const {data:conns,error}=await sb.from('square_connections').select('id,client_id,merchant_id,location_id,active,last_sync_at,created_at,clients(name,code)').order('created_at');
+    if(error){content.innerHTML='<p class="err">'+error.message+'</p>';return;}
+    let html='<div id="sqcmsg" class="msg" style="display:none"></div>';
+    html+='<p class="muted">Square connections are created when a client clicks "Connect Square" in the portal. Re-connecting updates all active locations. To add a location for an existing connection, re-connect Square from the portal.</p>';
+    if(!(conns||[]).length){ html+='<p class="muted">No Square connections yet.</p>'; content.innerHTML=html; return; }
+    html+='<table><tr><th>Client</th><th>Merchant ID</th><th>Location ID</th><th>Active</th><th>Last sync</th><th></th></tr>';
+    (conns||[]).forEach(c=>{
+      html+=`<tr><td>${c.clients?.name||''} (${c.clients?.code||''})</td><td style="font-size:.75rem">${c.merchant_id}</td><td style="font-size:.75rem">${c.location_id}</td><td>${c.active?'Yes':'No'}</td><td>${c.last_sync_at?new Date(c.last_sync_at).toLocaleString():'Never'}</td><td><button class="small" data-toggle="${c.id}" data-active="${c.active}">${c.active?'Deactivate':'Activate'}</button></td></tr>`;
+    });
+    html+='</table>';
+    content.innerHTML=html;
+    content.querySelectorAll('[data-toggle]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const id=btn.dataset.toggle;
+        const newActive=btn.dataset.active!=='true';
+        const {error}=await sb.from('square_connections').update({active:newActive}).eq('id',id);
+        if(error){alert(error.message);return;}
+        await loadSquareConnections();
       };
     });
   }

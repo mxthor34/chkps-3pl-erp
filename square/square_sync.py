@@ -50,8 +50,7 @@ def search_orders(access_token, location_id, start_at):
             'location_ids': [location_id],
             'query': {
                 'filter': {
-                    'created_at': {'start_at': start_at},
-                    'fulfillment_filter': {'fulfillment_types': ['DELIVERY', 'SHIPMENT']}
+                    'created_at': {'start_at': start_at}
                 },
                 'sort': {'sort_field': 'CREATED_AT', 'sort_order': 'DESC'}
             },
@@ -60,8 +59,14 @@ def search_orders(access_token, location_id, start_at):
         if cursor:
             body['cursor'] = cursor
         resp = square_request(access_token, 'POST', '/v2/orders/search', body)
-        orders.extend(resp.get('orders', []))
+        page_orders = resp.get('orders', [])
+        orders.extend(page_orders)
         cursor = resp.get('cursor')
+        # Stop paginating if we've gone past the start_at date
+        if page_orders:
+            last_created = page_orders[-1].get('created_at', '')
+            if last_created and last_created < start_at:
+                break
         if not cursor:
             break
         time.sleep(0.2)  # be polite
@@ -117,10 +122,17 @@ def main():
 
             created = updated = unmapped = errors = 0
             for sq in orders:
-                # Only sync delivery/shipping orders; skip pick-up (in-house) orders.
+                # Only sync recent orders (within the sync window by Square created_at).
+                sq_created = sq.get('created_at', '')
+                if sq_created and sq_created < last_sync:
+                    continue
+                # Only sync orders CHKPS fulfills: delivery, shipment, or unfulfilled
+                # (bulk/invoice) orders. Skip pick-up (in-house) orders.
                 fulfillments = sq.get('fulfillments', []) or []
                 ftypes = [f.get('type') for f in fulfillments]
-                if not any(t in ('DELIVERY', 'SHIPMENT') for t in ftypes):
+                if fulfillments and all(t == 'PICKUP' for t in ftypes):
+                    continue
+                if not sq.get('line_items'):
                     continue
                 if sq.get('state') == 'CANCELED':
                     continue
