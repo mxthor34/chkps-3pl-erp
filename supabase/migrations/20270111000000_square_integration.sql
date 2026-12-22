@@ -97,29 +97,62 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_existing public.square_connections;
   v_access_secret uuid;
   v_refresh_secret uuid;
   v_conn_id uuid;
+  v_access_name text;
+  v_refresh_name text;
 begin
-  -- store tokens in vault
-  v_access_secret := vault.create_secret(p_access_token, 'sq_access_' || p_client_id::text, 'Square access token');
-  if p_refresh_token is not null and p_refresh_token <> '' then
-    v_refresh_secret := vault.create_secret(p_refresh_token, 'sq_refresh_' || p_client_id::text, 'Square refresh token');
-  end if;
+  v_access_name := 'sq_access_' || p_client_id::text || '_' || p_location_id;
+  v_refresh_name := 'sq_refresh_' || p_client_id::text || '_' || p_location_id;
 
-  insert into public.square_connections (client_id, merchant_id, location_id,
-                                         access_token_secret, refresh_token_secret,
-                                         token_expires_at, scopes, active, updated_at)
-  values (p_client_id, p_merchant_id, p_location_id, v_access_secret, v_refresh_secret,
-          p_expires_at, coalesce(p_scopes,''), true, now())
-  on conflict (client_id, merchant_id, location_id) do update set
-    access_token_secret = excluded.access_token_secret,
-    refresh_token_secret = excluded.refresh_token_secret,
-    token_expires_at = excluded.token_expires_at,
-    scopes = excluded.scopes,
-    active = true,
-    updated_at = now()
-  returning id into v_conn_id;
+  -- check for existing connection
+  select * into v_existing from public.square_connections
+   where client_id = p_client_id and merchant_id = p_merchant_id and location_id = p_location_id;
+
+  if found then
+    -- update existing secrets in place
+    if v_existing.access_token_secret is not null then
+      perform vault.update_secret(v_existing.access_token_secret, p_access_token, v_access_name, 'Square access token');
+      v_access_secret := v_existing.access_token_secret;
+    else
+      v_access_secret := vault.create_secret(p_access_token, v_access_name, 'Square access token');
+    end if;
+    if p_refresh_token is not null and p_refresh_token <> '' then
+      if v_existing.refresh_token_secret is not null then
+        perform vault.update_secret(v_existing.refresh_token_secret, p_refresh_token, v_refresh_name, 'Square refresh token');
+        v_refresh_secret := v_existing.refresh_token_secret;
+      else
+        v_refresh_secret := vault.create_secret(p_refresh_token, v_refresh_name, 'Square refresh token');
+      end if;
+    else
+      v_refresh_secret := v_existing.refresh_token_secret;
+    end if;
+
+    update public.square_connections set
+      access_token_secret = v_access_secret,
+      refresh_token_secret = v_refresh_secret,
+      token_expires_at = p_expires_at,
+      scopes = coalesce(p_scopes,''),
+      active = true,
+      updated_at = now()
+    where id = v_existing.id
+    returning id into v_conn_id;
+  else
+    -- new connection: create secrets
+    v_access_secret := vault.create_secret(p_access_token, v_access_name, 'Square access token');
+    if p_refresh_token is not null and p_refresh_token <> '' then
+      v_refresh_secret := vault.create_secret(p_refresh_token, v_refresh_name, 'Square refresh token');
+    end if;
+
+    insert into public.square_connections (client_id, merchant_id, location_id,
+                                           access_token_secret, refresh_token_secret,
+                                           token_expires_at, scopes, active, updated_at)
+    values (p_client_id, p_merchant_id, p_location_id, v_access_secret, v_refresh_secret,
+            p_expires_at, coalesce(p_scopes,''), true, now())
+    returning id into v_conn_id;
+  end if;
 
   return v_conn_id;
 end;
