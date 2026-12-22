@@ -49,7 +49,10 @@ def search_orders(access_token, location_id, start_at):
         body = {
             'location_ids': [location_id],
             'query': {
-                'filter': {'created_at': {'start_at': start_at}},
+                'filter': {
+                    'created_at': {'start_at': start_at},
+                    'fulfillment_filter': {'fulfillment_types': ['DELIVERY', 'SHIPMENT']}
+                },
                 'sort': {'sort_field': 'CREATED_AT', 'sort_order': 'DESC'}
             },
             'limit': 100
@@ -114,6 +117,13 @@ def main():
 
             created = updated = unmapped = errors = 0
             for sq in orders:
+                # Only sync delivery/shipping orders; skip pick-up (in-house) orders.
+                fulfillments = sq.get('fulfillments', []) or []
+                ftypes = [f.get('type') for f in fulfillments]
+                if not any(t in ('DELIVERY', 'SHIPMENT') for t in ftypes):
+                    continue
+                if sq.get('state') == 'CANCELED':
+                    continue
                 try:
                     payload = map_order(sq, client_id, conn_id)
                     res = sb_rpc(cfg, 'import_square_order', payload)
