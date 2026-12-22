@@ -11,6 +11,7 @@ const SQUARE_CLIENT_SECRET = Deno.env.get("SQUARE_CLIENT_SECRET") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const PORTAL_URL = Deno.env.get("PORTAL_URL") ?? "http://localhost:8099/portal/";
+const REDIRECT_URI = Deno.env.get("SQUARE_REDIRECT_URI") ?? "http://localhost:8000/functions/v1/square-oauth-callback";
 
 async function squareTokenExchange(code: string) {
   const res = await fetch("https://connect.squareup.com/oauth2/token", {
@@ -21,6 +22,7 @@ async function squareTokenExchange(code: string) {
       client_secret: SQUARE_CLIENT_SECRET,
       code,
       grant_type: "authorization_code",
+      redirect_uri: REDIRECT_URI,
     }),
   });
   if (!res.ok) throw new Error("token exchange failed: " + (await res.text()));

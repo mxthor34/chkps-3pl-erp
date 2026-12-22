@@ -124,7 +124,8 @@
       const clientId = (cfg.SQUARE_CLIENT_ID||'YOUR_SQUARE_APP_ID');
       const state = session.user.id;
       const scope = 'ORDERS_READ CUSTOMERS_READ MERCHANT_PROFILE_READ';
-      const url = 'https://connect.squareup.com/oauth2/authorize?client_id='+encodeURIComponent(clientId)+'&scope='+encodeURIComponent(scope)+'&session=false&state='+encodeURIComponent(state);
+      const redirectUri = cfg.SUPABASE_URL+'/functions/v1/square-oauth-callback';
+      const url = 'https://connect.squareup.com/oauth2/authorize?client_id='+encodeURIComponent(clientId)+'&scope='+encodeURIComponent(scope)+'&session=false&state='+encodeURIComponent(state)+'&redirect_uri='+encodeURIComponent(redirectUri);
       window.location.href = url;
     };
     // show connection status
@@ -169,7 +170,13 @@
     };
   }
 
-  (async()=>{ if(sb){const {data:{session}}=await sb.auth.getSession(); if(session){const {data:isClient}=await sb.rpc('is_chkps_client'); if(!isClient){ await sb.auth.signOut(); return; } loginCard.style.display='none';app.style.display='block';await loadInventory();await loadOrders();showTab('inventory');}} })();
+  (async()=>{ if(sb){const {data:{session}}=await sb.auth.getSession(); if(session){const {data:isClient}=await sb.rpc('is_chkps_client'); if(!isClient){ await sb.auth.signOut(); return; } loginCard.style.display='none';app.style.display='block';await loadInventory();await loadOrders();showTab('inventory');} } 
+  // show Square OAuth result message
+  const params=new URLSearchParams(window.location.search);
+  const sq=params.get('square');
+  if(sq==='connected'){ alert('Square connected successfully!'); }
+  else if(sq==='error'){ alert('Square connection failed: '+(params.get('reason')||'unknown error')); }
+  })();
   </script>
 </body>
 </html>

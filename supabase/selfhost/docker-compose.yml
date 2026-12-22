@@ -509,6 +509,7 @@ services:
       VERIFY_JWT: "${FUNCTIONS_VERIFY_JWT}"
       SQUARE_CLIENT_ID: ${SQUARE_CLIENT_ID:-}
       SQUARE_CLIENT_SECRET: ${SQUARE_CLIENT_SECRET:-}
+      SQUARE_REDIRECT_URI: ${SQUARE_REDIRECT_URI:-http://localhost:8000/functions/v1/square-oauth-callback}
       PORTAL_URL: ${PORTAL_URL:-http://localhost:8099/portal/}
     command:
       [
