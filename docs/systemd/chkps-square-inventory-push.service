@@ -1,0 +1,13 @@
+[Unit]
+Description=CHKPS Square inventory push (CHKPS on-hand -> Square location)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ham-been/chkps-3pl-erp
+ExecStart=/usr/bin/python3 /home/ham-been/chkps-3pl-erp/square/square_inventory_push.py --config /home/ham-been/chkps-3pl-erp/square/config.json
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

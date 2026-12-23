@@ -1,0 +1,11 @@
+[Unit]
+Description=CHKPS Square inventory push every 15 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+Persistent=true
+Unit=chkps-square-inventory-push.service
+
+[Install]
+WantedBy=timers.target
