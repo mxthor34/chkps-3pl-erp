@@ -322,12 +322,14 @@
     html+='<h3 style="margin-top:16px">Existing clients</h3>';
     if(!(clients||[]).length){ html+='<p class="muted">No clients yet.</p>'; }
     else {
-      html+='<table><tr><th>Name</th><th>Code</th><th>Contact</th><th>Email</th><th>Portal user</th><th></th></tr>';
+      html+='<table><tr><th>Name</th><th>Code</th><th>Contact</th><th>Email</th><th>Portal user</th><th>API keys</th><th></th></tr>';
       for(const c of clients){
         // check if client has a portal user
         const {data:cu}=await sb.from('client_users').select('user_id').eq('client_id',c.id).limit(1);
         const hasUser = (cu||[]).length>0;
-        html+=`<tr><td>${c.name}</td><td>${c.code}</td><td>${c.contact||''}</td><td>${c.email||''}</td><td>${hasUser?'Yes':'No'}</td><td>${!hasUser?`<button class="small" data-invite="${c.id}" data-name="${c.name}">Invite portal user</button>`:''}</td></tr>`;
+        const {data:keys}=await sb.from('client_api_keys').select('id,name,active,last_used_at').eq('client_id',c.id);
+        const keyInfo = (keys||[]).map(k=>`${k.name} (${k.active?'active':'revoked'})`).join(', ') || 'none';
+        html+=`<tr><td>${c.name}</td><td>${c.code}</td><td>${c.contact||''}</td><td>${c.email||''}</td><td>${hasUser?'Yes':'No'}</td><td style="font-size:.75rem">${keyInfo}</td><td>${!hasUser?`<button class="small" data-invite="${c.id}" data-name="${c.name}">Invite portal user</button>`:''} <button class="small" style="background:#059669" data-genkey="${c.id}" data-name="${c.name}">Gen API key</button></td></tr>`;
       }
       html+='</table>';
     }
@@ -366,6 +368,20 @@
         const msg=document.getElementById('clmsg');
         if(!res.ok){msg.textContent=j.error||'Failed';msg.className='msg err';msg.style.display='block';return;}
         msg.textContent='Portal user created: '+j.email; msg.className='msg ok'; msg.style.display='block';
+        await loadClients();
+      };
+    });
+    content.querySelectorAll('[data-genkey]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const clientId=btn.dataset.genkey;
+        const clientName=btn.dataset.name;
+        const keyName=prompt('Name for this API key (e.g., "website", "shopify"):', 'default');
+        if(keyName===null) return;
+        const {data,error}=await sb.rpc('create_client_api_key',{p_client_id:clientId, p_name:keyName||'default'});
+        if(error){alert(error.message);return;}
+        const msg=document.getElementById('clmsg');
+        msg.innerHTML='API key created for '+clientName+':<br><code style="background:#f3f4f6;padding:4px 8px;border-radius:4px;word-break:break-all">'+data.api_key+'</code><br><span class="muted">Copy this key now — it will not be shown again.</span>';
+        msg.className='msg ok'; msg.style.display='block';
         await loadClients();
       };
     });

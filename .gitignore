@@ -7,6 +7,9 @@ config.js
 # Supabase local
 supabase/.temp/
 supabase/.branches/
+# self-hosted volumes (data is machine-specific; config/init scripts are kept)
+supabase/selfhost/volumes/db/data/
+supabase/selfhost/volumes/storage/
 
 # Python
 __pycache__/
