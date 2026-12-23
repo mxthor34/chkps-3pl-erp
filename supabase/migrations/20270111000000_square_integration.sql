@@ -29,7 +29,7 @@ create policy square_conn_staff on public.square_connections
   for all using (public.is_chkps_staff()) with check (public.is_chkps_staff());
 create policy square_conn_client_read on public.square_connections
   for select using (client_id = public.current_client_id());
-grant select, insert, update, delete on public.square_connections to authenticated;
+grant select, insert, update, delete on public.square_connections to authenticated, service_role;
 
 -- ---------------------------------------------------------------- item mappings
 create table if not exists public.square_item_mappings (
@@ -50,7 +50,7 @@ create policy square_map_staff on public.square_item_mappings
   for all using (public.is_chkps_staff()) with check (public.is_chkps_staff());
 create policy square_map_client_read on public.square_item_mappings
   for select using (client_id = public.current_client_id());
-grant select, insert, update, delete on public.square_item_mappings to authenticated;
+grant select, insert, update, delete on public.square_item_mappings to authenticated, service_role;
 
 -- ---------------------------------------------------------------- sync log
 create table if not exists public.square_sync_log (

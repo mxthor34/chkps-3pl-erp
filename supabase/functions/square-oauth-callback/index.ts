@@ -59,6 +59,7 @@ export default {
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state") || "";
     const [userId] = state.split(":");
+    console.log("OAuth callback: code=" + (code ? "present" : "MISSING") + " state=" + state + " userId=" + userId);
 
     if (!code || !userId) {
       return Response.redirect(PORTAL_URL + "?square=error&reason=missing_params", 302);
@@ -76,7 +77,8 @@ export default {
         headers: { "apikey": SERVICE_ROLE_KEY, "Authorization": "Bearer " + SERVICE_ROLE_KEY },
       });
       const users = await userRes.json();
-      if (!users || !users.length) throw new Error("no client linked to user");
+      console.log("client_users lookup for userId=" + userId + " returned: " + JSON.stringify(users));
+      if (!users || !users.length) throw new Error("no client linked to user (userId=" + userId + ")");
       const clientId = users[0].client_id;
 
       const locs = await squareLocations(accessToken);

@@ -484,6 +484,13 @@ grant execute on function public.is_chkps_client() to anon, authenticated;
 -- Supabase roles need table privileges; RLS is the real access boundary.
 grant usage on schema public to anon, authenticated, service_role;
 
+-- service role needs table access for edge functions
+grant select, insert, update, delete on public.clients to service_role;
+grant select, insert, update, delete on public.staff_users to service_role;
+grant select, insert, update, delete on public.client_users to service_role;
+grant select, insert, update, delete on public.square_connections to service_role;
+grant select, insert, update, delete on public.square_item_mappings to service_role;
+
 grant select, insert, update, delete on public.staff_users to authenticated;
 grant select on public.staff_users to anon;
 grant select, insert, update, delete on public.client_users to authenticated;
