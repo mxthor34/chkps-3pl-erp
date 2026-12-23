@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily CHKPS Square sync at 10:00 AM EST
+
+[Timer]
+OnCalendar=*-*-* 10:00:00
+Persistent=true
+Unit=chkps-square-sync.service
+
+[Install]
+WantedBy=timers.target
