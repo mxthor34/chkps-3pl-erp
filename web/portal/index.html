@@ -123,7 +123,7 @@
       if(!session){alert('Please log in first');return;}
       const clientId = (cfg.SQUARE_CLIENT_ID||'YOUR_SQUARE_APP_ID');
       const state = session.user.id;
-      const scope = 'ORDERS_READ CUSTOMERS_READ MERCHANT_PROFILE_READ';
+      const scope = 'ORDERS_READ CUSTOMERS_READ MERCHANT_PROFILE_READ INVENTORY_READ INVENTORY_WRITE';
       const redirectUri = cfg.SUPABASE_URL+'/functions/v1/square-oauth-callback';
       const url = 'https://connect.squareup.com/oauth2/authorize?client_id='+encodeURIComponent(clientId)+'&scope='+encodeURIComponent(scope)+'&session=false&state='+encodeURIComponent(state)+'&redirect_uri='+encodeURIComponent(redirectUri);
       window.location.href = url;

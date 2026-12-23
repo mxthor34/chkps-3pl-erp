@@ -393,9 +393,9 @@
     let html='<div id="sqcmsg" class="msg" style="display:none"></div>';
     html+='<p class="muted">Square connections are created when a client clicks "Connect Square" in the portal. Re-connecting updates all active locations. To add a location for an existing connection, re-connect Square from the portal.</p>';
     if(!(conns||[]).length){ html+='<p class="muted">No Square connections yet.</p>'; content.innerHTML=html; return; }
-    html+='<table><tr><th>Client</th><th>Merchant ID</th><th>Location ID</th><th>Active</th><th>Last sync</th><th></th></tr>';
+    html+='<table><tr><th>Client</th><th>Merchant ID</th><th>Location ID</th><th>Inventory location (Square)</th><th>Active</th><th>Last sync</th><th></th></tr>';
     (conns||[]).forEach(c=>{
-      html+=`<tr><td>${c.clients?.name||''} (${c.clients?.code||''})</td><td style="font-size:.75rem">${c.merchant_id}</td><td style="font-size:.75rem">${c.location_id}</td><td>${c.active?'Yes':'No'}</td><td>${c.last_sync_at?new Date(c.last_sync_at).toLocaleString():'Never'}</td><td><button class="small" data-toggle="${c.id}" data-active="${c.active}">${c.active?'Deactivate':'Activate'}</button></td></tr>`;
+      html+=`<tr><td>${c.clients?.name||''} (${c.clients?.code||''})</td><td style="font-size:.75rem">${c.merchant_id}</td><td style="font-size:.75rem">${c.location_id}</td><td><input style="width:120px;font-size:.75rem" data-invloc="${c.id}" value="${c.inventory_location_id||''}" placeholder="location ID"></td><td>${c.active?'Yes':'No'}</td><td>${c.last_sync_at?new Date(c.last_sync_at).toLocaleString():'Never'}</td><td><button class="small" data-toggle="${c.id}" data-active="${c.active}">${c.active?'Deactivate':'Activate'}</button> <button class="small" style="background:#059669" data-saveloc="${c.id}">Save loc</button></td></tr>`;
     });
     html+='</table>';
     content.innerHTML=html;
@@ -405,6 +405,16 @@
         const newActive=btn.dataset.active!=='true';
         const {error}=await sb.from('square_connections').update({active:newActive}).eq('id',id);
         if(error){alert(error.message);return;}
+        await loadSquareConnections();
+      };
+    });
+    content.querySelectorAll('[data-saveloc]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const id=btn.dataset.saveloc;
+        const inp=content.querySelector(`[data-invloc="${id}"]`);
+        const {error}=await sb.rpc('set_square_inventory_location',{p_connection_id:id, p_inventory_location_id:inp.value.trim()});
+        if(error){alert(error.message);return;}
+        alert('Inventory location saved.');
         await loadSquareConnections();
       };
     });
