@@ -203,7 +203,8 @@ declare
 begin
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', c.id, 'client_id', c.client_id, 'merchant_id', c.merchant_id,
-    'location_id', c.location_id, 'last_sync_at', c.last_sync_at,
+    'location_id', c.location_id, 'inventory_location_id', c.inventory_location_id,
+    'last_sync_at', c.last_sync_at,
     'active', c.active, 'client_name', cl.name
   ) order by c.created_at), '[]'::jsonb) into v_result
   from public.square_connections c
