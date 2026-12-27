@@ -488,7 +488,7 @@
           const o=sh.orders;
           if(o && (o.ship_to_lat==null || o.ship_to_lon==null) && o.ship_to_address){
             try {
-              const r=await fetch('https://photon.komoot.io/api?q='+encodeURIComponent(o.ship_to_address)+'&limit=1');
+              const r=await fetch('https://photon.chkps.co/api?q='+encodeURIComponent(o.ship_to_address)+'&limit=1');
               const j=await r.json();
               const f=j && j.features && j.features[0];
               if(f && f.geometry && f.geometry.coordinates){
@@ -514,7 +514,7 @@
         if(withCoords.length>=1 && hasPickup){
           // prepend pickup as origin so optimization starts from the pickup location
           const allCoords=[`${pickupLon},${pickupLat}`, ...withCoords.map(sh=>`${sh.orders.ship_to_lon},${sh.orders.ship_to_lat}`)].join(';');
-          const url=`https://router.project-osrm.org/trip/v1/driving/${allCoords}?source=first&roundtrip=false&steps=false&geometries=geojson`;
+          const url=`https://osrm.chkps.co/trip/v1/driving/${allCoords}?source=first&steps=false&geometries=geojson`;
           const tr=await fetch(url);
           const tj=await tr.json();
           if(!tj || tj.code!=='Ok'){ throw new Error('OSRM optimization failed: '+(tj?.message||tj?.code)); }
@@ -523,7 +523,7 @@
           optimizedDeliveryIds=wps.slice(1).map((w,i)=>({inputIdx:i, optIdx:w.waypoint_index})).sort((a,b)=>a.optIdx-b.optIdx).map(x=>withCoords[x.inputIdx].id);
         } else if(withCoords.length>=2){
           const coords=withCoords.map(sh=>`${sh.orders.ship_to_lon},${sh.orders.ship_to_lat}`).join(';');
-          const url=`https://router.project-osrm.org/trip/v1/driving/${coords}?source=first&roundtrip=false&steps=false&geometries=geojson`;
+          const url=`https://osrm.chkps.co/trip/v1/driving/${coords}?source=first&steps=false&geometries=geojson`;
           const tr=await fetch(url);
           const tj=await tr.json();
           if(!tj || tj.code!=='Ok'){ throw new Error('OSRM optimization failed: '+(tj?.message||tj?.code)); }
