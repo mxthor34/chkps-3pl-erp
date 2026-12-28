@@ -158,7 +158,7 @@
     html+='<label>Fulfillment Type</label><select id="mo_ftype"><option value="delivery">Delivery (route)</option><option value="shipping">Shipping (UPS/carrier)</option></select>';
     html+='<h4 style="margin:12px 0 4px">Line Items</h4>';
     html+='<div id="mo_lines"></div>';
-    html+='<button class="small" id="mo_add_line" style="margin-top:8px">+ Add Line</button>';
+    html+='<div style="margin-top:8px;display:flex;gap:8px"><button class="small" id="mo_add_line">+ Add Product</button> <button class="small" style="background:#7c3aed" id="mo_add_custom">+ Add Custom Item</button></div>';
     html+='<div style="margin-top:12px"><button class="primary" id="mo_submit">Create Order</button> <button class="small alt" id="mo_cancel" style="margin-left:8px">Cancel</button></div>';
     html+='</div>';
     html+='<h3>Orders</h3>';
@@ -266,6 +266,8 @@
     if(cancelBtn) cancelBtn.onclick=()=>{ form.style.display='none'; };
     const addLineBtn=document.getElementById('mo_add_line');
     if(addLineBtn) addLineBtn.onclick=()=>addManualOrderLine(clients, products);
+    const addCustomBtn=document.getElementById('mo_add_custom');
+    if(addCustomBtn) addCustomBtn.onclick=()=>addCustomOrderLine(clients, products);
     // filter products when client changes
     const clientSel=document.getElementById('mo_client');
     if(clientSel) clientSel.onchange=()=>refreshManualOrderProductDropdowns(clients, products);
@@ -285,18 +287,35 @@
         const shipDate=document.getElementById('mo_ship_date').value||null;
         const notes=document.getElementById('mo_notes').value.trim();
         const ftype=document.getElementById('mo_ftype').value;
-        // collect lines
+        // collect lines - handle both existing products and custom items
         const lineEls=document.querySelectorAll('.mo-line-row');
         const lines=[];
-        lineEls.forEach(row=>{
-          const prodSel=row.querySelector('.mo-prod');
+        for(const row of lineEls){
           const qtyInput=row.querySelector('.mo-qty');
-          const productId=prodSel.value;
           const qty=parseFloat(qtyInput.value);
-          if(productId && qty>0){
-            lines.push({product_id:productId, qty:qty});
+          if(!(qty>0)) continue;
+          if(row.classList.contains('custom-line')){
+            // custom item - create product first
+            const nameInput=row.querySelector('.mo-custom-name');
+            const skuInput=row.querySelector('.mo-custom-sku');
+            const name=nameInput.value.trim();
+            let sku=skuInput.value.trim();
+            if(!name){ continue; }
+            if(!sku){ sku='CUSTOM-'+Date.now().toString(36).toUpperCase(); }
+            // create product
+            const {data:prod,error:pErr}=await sb.from('products').insert({
+              client_id:clientId, sku:sku, name:name, active:true
+            }).select('id').single();
+            if(pErr){ msg.textContent='Error creating custom product: '+pErr.message; msg.className='msg err'; msg.style.display='block'; return; }
+            lines.push({product_id:prod.id, qty:qty});
+          } else {
+            const prodSel=row.querySelector('.mo-prod');
+            const productId=prodSel.value;
+            if(productId){
+              lines.push({product_id:productId, qty:qty});
+            }
           }
-        });
+        }
         if(!lines.length){msg.textContent='Add at least one line item';msg.className='msg err';msg.style.display='block';return;}
         const {data,error}=await sb.rpc('create_manual_order',{
           p_client_id:clientId,
@@ -338,6 +357,21 @@
     row.innerHTML=`
       <select class="mo-prod" style="flex:2">${filteredProducts.map(p=>`<option value="${p.id}">${p.sku} - ${p.name}</option>`).join('')}</select>
       <input class="mo-qty" type="number" step="0.01" placeholder="Qty" style="flex:1;width:80px">
+      <button class="small" style="background:#dc2626" onclick="this.parentElement.remove()">Remove</button>
+    `;
+    container.appendChild(row);
+  }
+
+  function addCustomOrderLine(clients, products){
+    const container=document.getElementById('mo_lines');
+    if(!container) return;
+    const row=document.createElement('div');
+    row.className='mo-line-row custom-line';
+    row.style.cssText='display:flex;gap:8px;margin-bottom:8px;align-items:center;flex-wrap:wrap';
+    row.innerHTML=`
+      <input class="mo-custom-name" type="text" placeholder="Item name" style="flex:2;min-width:120px">
+      <input class="mo-custom-sku" type="text" placeholder="SKU (optional)" style="flex:1;min-width:80px">
+      <input class="mo-qty" type="number" step="0.01" placeholder="Qty" style="width:80px">
       <button class="small" style="background:#dc2626" onclick="this.parentElement.remove()">Remove</button>
     `;
     container.appendChild(row);
