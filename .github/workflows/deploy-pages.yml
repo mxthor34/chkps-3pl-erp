@@ -29,12 +29,7 @@ jobs:
           cp -r web/portal/* _site/portal/
           cp -r web/driver/* _site/driver/
           for d in staff portal driver; do
-            cat > _site/$d/config.js <<EOF
-            window.CHKPS_CONFIG = {
-              SUPABASE_URL: "${{ secrets.SUPABASE_URL }}",
-              SUPABASE_ANON_KEY: "${{ secrets.SUPABASE_ANON_KEY }}"
-            };
-            EOF
+            printf 'window.CHKPS_CONFIG = {\n  SUPABASE_URL: "%s",\n  SUPABASE_ANON_KEY: "%s"\n};\n' "${{ secrets.SUPABASE_URL }}" "${{ secrets.SUPABASE_ANON_KEY }}" > _site/$d/config.js
           done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
