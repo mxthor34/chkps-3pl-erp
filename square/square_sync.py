@@ -124,6 +124,12 @@ def map_order(sq_order, client_id, conn_id):
         })
     ship_to_name, ship_to_address, contact_phone = extract_fulfillment_address(sq_order)
     cust_name = ship_to_name or (sq_order.get('customer_details') or {}).get('buyer_email') or ''
+    # Determine fulfillment type from Square fulfillments
+    ftypes = [f.get('type') for f in (sq_order.get('fulfillments') or [])]
+    if 'SHIPMENT' in ftypes:
+        fulfillment_type = 'shipping'
+    else:
+        fulfillment_type = 'delivery'
     return {
         'p_connection_id': conn_id,
         'p_client_id': client_id,
@@ -133,6 +139,7 @@ def map_order(sq_order, client_id, conn_id):
         'p_customer_name': cust_name,
         'p_ship_to_address': ship_to_address,
         'p_contact_phone': contact_phone,
+        'p_fulfillment_type': fulfillment_type,
         'p_lines': lines
     }
 
