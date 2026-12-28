@@ -121,7 +121,7 @@
     if(csb) csb.onclick=async()=>{
       const {data:{session}}=await sb.auth.getSession();
       if(!session){alert('Please log in first');return;}
-      const clientId = (cfg.SQUARE_CLIENT_ID||'YOUR_SQUARE_APP_ID');
+      const clientId = (cfg.SQUARE_CLIENT_ID||'sq0idp-CJrVdN29v_8CuCaO-ZPAYw');
       const state = session.user.id;
       const scope = 'ORDERS_READ CUSTOMERS_READ MERCHANT_PROFILE_READ INVENTORY_READ INVENTORY_WRITE';
       const redirectUri = cfg.SUPABASE_URL+'/functions/v1/square-oauth-callback';
