@@ -43,7 +43,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
   const cfg = window.CHKPS_CONFIG || {};
-  const sb = cfg.SUPABASE_URL ? supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
+  const sb = cfg.SUPABASE_URL ? supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { db: { schema: cfg.SUPABASE_SCHEMA || 'public' } }) : null;
   const loginCard=document.getElementById('loginCard');
   const app=document.getElementById('app');
   const stopsDiv=document.getElementById('stops');
