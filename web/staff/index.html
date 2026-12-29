@@ -643,7 +643,7 @@
           const o=sh.orders;
           if(o && (o.ship_to_lat==null || o.ship_to_lon==null) && o.ship_to_address){
             try {
-              const r=await fetch('https://photon.chkps.co/api?q='+encodeURIComponent(o.ship_to_address)+'&limit=1');
+              const r=await fetch(cfg.SUPABASE_URL+'/functions/v1/geocode?q='+encodeURIComponent(o.ship_to_address));
               const j=await r.json();
               const f=j && j.features && j.features[0];
               if(f && f.geometry && f.geometry.coordinates){
