@@ -597,10 +597,10 @@
     html+='<button class="primary" id="rd_optimize" style="background:#059669">Optimize & build route</button>';
     }
     html+='<h3 style="margin-top:16px">Existing routes</h3>';
-    const {data:routes}=await sb.from('delivery_routes').select('id,route_date,driver,status').order('route_date',{ascending:false}).limit(20);
+    const {data:routes}=await sb.from('delivery_routes').select('id,route_date,driver,status,total_distance_m').order('route_date',{ascending:false}).limit(20);
     if(routes&&routes.length){
-      html+='<table><tr><th>Date</th><th>Driver</th><th>Status</th><th></th></tr>';
-      routes.forEach(r=>{ html+=`<tr><td>${r.route_date}</td><td>${r.driver||''}</td><td><span class="badge">${r.status}</span></td><td><button class="small" data-route="${r.id}">Complete</button></td></tr>`; });
+      html+='<table><tr><th>Date</th><th>Driver</th><th>Status</th><th>Mileage</th><th></th></tr>';
+      routes.forEach(r=>{ const mi = r.total_distance_m ? (r.total_distance_m/1609.34).toFixed(1)+' mi' : '—'; html+=`<tr><td>${r.route_date}</td><td>${r.driver||''}</td><td><span class="badge">${r.status}</span></td><td>${mi}</td><td><button class="small" data-route="${r.id}">Complete</button></td></tr>`; });
       html+='</table>';
     } else { html+='<p class="muted">No routes yet.</p>'; }
     content.innerHTML=html;
@@ -747,11 +747,29 @@
 
         // shipping stops first (front-loaded, dropped at UPS), then optimized delivery stops
         const finalIds=[...shippingStops.map(sh=>sh.id), ...finalDeliveryIds];
+
+        // compute total distance for delivery portion from the OSRM distance matrix
+        let totalDistM = 0;
+        if (withCoords.length > 0 && dist) {
+          const visitCoordIndices = [];
+          if (hasPickup) visitCoordIndices.push(0);
+          for (const dId of optimizedDeliveryIds) {
+            const wi = withCoords.findIndex(sh => sh.id === dId);
+            visitCoordIndices.push(hasPickup ? wi + 1 : wi);
+          }
+          for (let i = 0; i < visitCoordIndices.length - 1; i++) {
+            const a = visitCoordIndices[i];
+            const b = visitCoordIndices[i + 1];
+            if (dist[a] && dist[a][b] != null) totalDistM += dist[a][b];
+          }
+        }
+
         const pickupId=document.getElementById('rd_pickup').value||null;
-        const {data,error}=await sb.rpc('build_delivery_route',{p_route_date:document.getElementById('rd_date').value, p_driver:document.getElementById('rd_driver').value, p_shipment_ids:finalIds, p_pickup_warehouse_id:pickupId});
+        const {data,error}=await sb.rpc('build_delivery_route',{p_route_date:document.getElementById('rd_date').value, p_driver:document.getElementById('rd_driver').value, p_shipment_ids:finalIds, p_pickup_warehouse_id:pickupId, p_total_distance_m: totalDistM > 0 ? totalDistM : null});
 
         if(error){msg.textContent=error.message;msg.className='msg err';msg.style.display='block';return;}
-        msg.textContent='Optimized route built with '+data.stops+' stops. ID: '+data.route_id;
+        const mi = data.total_distance_m ? (data.total_distance_m/1609.34).toFixed(1)+' mi' : '';
+        msg.textContent='Optimized route built with '+data.stops+' stops'+(mi?' ('+mi+')':'')+'. ID: '+data.route_id;
         msg.className='msg ok'; msg.style.display='block';
         await loadDelivery();
       } catch(e){

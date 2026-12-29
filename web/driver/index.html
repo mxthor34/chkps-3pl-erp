@@ -73,11 +73,11 @@
   async function loadStops(){
     const rid=document.getElementById('routeSel').value;
     if(!rid){stopsDiv.innerHTML='';return;}
-    const {data:route}=await sb.from('delivery_routes').select('pickup_warehouse_id,warehouses(name,code,lat,lon)').eq('id',rid).single();
+    const {data:route}=await sb.from('delivery_routes').select('pickup_warehouse_id,total_distance_m,warehouses(name,code,lat,lon)').eq('id',rid).single();
     const {data,error}=await sb.from('delivery_stops').select('id,seq,status,proof_url,driver_notes,shipments(id,carrier,tracking,clients(name),orders(order_no,ship_to_name,ship_to_address,contact_phone))').eq('route_id',rid).order('seq');
     if(error){stopsDiv.innerHTML='<p class="err">'+error.message+'</p>';return;}
     let html='';
-    if(route?.warehouses){ html+=`<div class="card" style="background:#eff6ff"><strong>Start at (pickup):</strong> ${route.warehouses.name} (${route.warehouses.code})</div>`; }
+    if(route?.warehouses){ html+=`<div class="card" style="background:#eff6ff"><strong>Start at (pickup):</strong> ${route.warehouses.name} (${route.warehouses.code})${route.total_distance_m?' — Total: '+(route.total_distance_m/1609.34).toFixed(1)+' mi':''}</div>`; }
     (data||[]).forEach(s=>{
       const sh=s.shipments||{};
       const shipTo=[sh.orders?.ship_to_name,sh.orders?.ship_to_address,sh.orders?.contact_phone].filter(Boolean).join(' — ');
