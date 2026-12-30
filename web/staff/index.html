@@ -578,7 +578,8 @@
   // ---------- Route Editor ----------
   async function loadRouteEditor(rid){
     if(!sb){content.textContent='Configuration missing';return;}
-    const {data:route}=await sb.from('delivery_routes').select('id,route_date,driver,status,pickup_warehouse_id,total_distance_m,warehouses(name,code)').eq('id',rid).single();
+    const {data:route}=await sb.from('delivery_routes').select('id,route_date,driver,status,pickup_warehouse_id,total_distance_m,warehouses(name,code,lat,lon)').eq('id',rid).single();
+    const {data:warehouses}=await sb.from('warehouses').select('id,name,code,lat,lon').order('name');
     const {data:stops}=await sb.from('delivery_stops').select('id,seq,shipment_id,shipments(id,carrier,tracking,clients(name),orders(order_no,ship_to_name,ship_to_address))').eq('route_id',rid).order('seq');
     const {data:shipments}=await sb.from('shipments').select('id,shipped_at,carrier,tracking,clients(name),orders(order_no,ship_to_name,ship_to_address)').order('shipped_at',{ascending:false}).limit(50);
     const {data:usedStops}=await sb.from('delivery_stops').select('shipment_id');
@@ -587,7 +588,9 @@
     const available=(shipments||[]).filter(s=>!used.has(s.id));
 
     let html='<h3>Edit route</h3>';
-    if(route && route.warehouses) html+='<p class="muted">Pickup: '+route.warehouses.name+' ('+route.warehouses.code+')</p>';
+    html+='<label>Pickup location</label><select id="ed_pickup">';
+    (warehouses||[]).forEach(w=>{ html+=`<option value="${w.id}" data-lat="${w.lat||''}" data-lon="${w.lon||''}" ${route && route.pickup_warehouse_id===w.id?'selected':''}>${w.name} (${w.code})</option>`; });
+    html+='</select>';
     if(route && route.total_distance_m) html+='<p class="muted">Mileage: '+(route.total_distance_m/1609.34).toFixed(1)+' mi</p>';
     html+='<div id="edmsg" class="msg" style="display:none"></div>';
 
@@ -616,6 +619,17 @@
     content.innerHTML=html;
 
     const msg=document.getElementById('edmsg');
+
+    // Pickup location change handler
+    const edPickup=document.getElementById('ed_pickup');
+    if(edPickup){
+      edPickup.onchange=async function(){
+        const newPickupId=edPickup.value;
+        const {error}=await sb.from('delivery_routes').update({pickup_warehouse_id:newPickupId}).eq('id',rid);
+        if(error){msg.textContent=error.message;msg.className='msg err';msg.style.display='block';return;}
+        msg.textContent='Pickup location updated.';msg.className='msg ok';msg.style.display='block';
+      };
+    }
 
     content.querySelectorAll('[data-removestop]').forEach(function(btn){
       btn.onclick=async function(){
