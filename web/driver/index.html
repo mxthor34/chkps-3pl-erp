@@ -81,7 +81,7 @@
     (data||[]).forEach(s=>{
       const sh=s.shipments||{};
       const shipTo=[sh.orders?.ship_to_name,sh.orders?.ship_to_address,sh.orders?.contact_phone].filter(Boolean).join(' — ');
-      html+=`<div class="stop ${s.status}"><strong>#${s.seq} ${sh.clients?.name||''}</strong> — Order ${sh.orders?.order_no||''}<br><span class="muted">Ship to: ${shipTo||'-'}</span><br><span class="muted">${sh.carrier||''} ${sh.tracking||''}</span><br>Status: <b>${s.status}</b>`;
+      html+=`<div class="stop ${s.status}"><strong>#${s.seq} ${shipTo||'-'}</strong><br><span class="muted">Client: ${sh.clients?.name||''} — Order ${sh.orders?.order_no||''}</span><br><span class="muted">${sh.carrier||''} ${sh.tracking||''}</span><br>Status: <b>${s.status}</b>`;
       if(s.status==='pending'){
         html+=`<br><label>Photo proof</label><input type="file" accept="image/*" data-file="${s.id}"><label>Notes</label><textarea data-notes="${s.id}" rows="2"></textarea><br>
         <button data-del="${s.id}">Mark delivered</button>
