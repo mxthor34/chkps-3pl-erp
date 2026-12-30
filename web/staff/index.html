@@ -575,6 +575,193 @@
     });
   }
 
+  // ---------- Route Editor ----------
+  async function loadRouteEditor(rid){
+    if(!sb){content.textContent='Configuration missing';return;}
+    const {data:route}=await sb.from('delivery_routes').select('id,route_date,driver,status,pickup_warehouse_id,total_distance_m,warehouses(name,code)').eq('id',rid).single();
+    const {data:stops}=await sb.from('delivery_stops').select('id,seq,shipment_id,shipments(id,carrier,tracking,clients(name),orders(order_no,ship_to_name,ship_to_address))').eq('route_id',rid).order('seq');
+    const {data:shipments}=await sb.from('shipments').select('id,shipped_at,carrier,tracking,clients(name),orders(order_no,ship_to_name,ship_to_address)').order('shipped_at',{ascending:false}).limit(50);
+    const {data:usedStops}=await sb.from('delivery_stops').select('shipment_id');
+    const used=new Set((usedStops||[]).map(s=>s.shipment_id));
+    const onRoute=new Set((stops||[]).map(s=>s.shipment_id));
+    const available=(shipments||[]).filter(s=>!used.has(s.id));
+
+    let html='<h3>Edit route</h3>';
+    if(route && route.warehouses) html+='<p class="muted">Pickup: '+route.warehouses.name+' ('+route.warehouses.code+')</p>';
+    if(route && route.total_distance_m) html+='<p class="muted">Mileage: '+(route.total_distance_m/1609.34).toFixed(1)+' mi</p>';
+    html+='<div id="edmsg" class="msg" style="display:none"></div>';
+
+    html+='<h4>Current stops</h4>';
+    if(!(stops||[]).length){ html+='<p class="muted">No stops.</p>'; }
+    else {
+      (stops||[]).forEach(function(s){
+        const sh=s.shipments||{};
+        const shipTo=[sh.orders && sh.orders.ship_to_name, sh.orders && sh.orders.ship_to_address].filter(Boolean).join(' - ');
+        html+='<div style="padding:4px 0;border-bottom:1px solid #eee">'+s.seq+'. '+(sh.clients?sh.clients.name:'')+' - '+(sh.orders?sh.orders.order_no:'')+' <span class="muted">'+shipTo+'</span> <button class="small danger" data-removestop="'+s.id+'">Remove</button></div>';
+      });
+    }
+
+    if(available.length){
+      html+='<h4 style="margin-top:12px">Add shipments</h4>';
+      available.forEach(function(s){
+        const shipTo=[s.orders && s.orders.ship_to_name, s.orders && s.orders.ship_to_address].filter(Boolean).join(' - ');
+        html+='<div style="padding:4px 0"><button class="small" data-addstop="'+s.id+'">Add</button> '+(s.clients?s.clients.name:'')+' - '+(s.orders?s.orders.order_no:'')+' <span class="muted">'+shipTo+'</span></div>';
+      });
+    }
+
+    html+='<div style="margin-top:12px;display:flex;gap:8px">';
+    html+='<button class="primary" id="ed_reopt">Re-optimize stops</button>';
+    html+='<button class="alt" id="ed_done">Done</button>';
+    html+='</div>';
+    content.innerHTML=html;
+
+    const msg=document.getElementById('edmsg');
+
+    content.querySelectorAll('[data-removestop]').forEach(function(btn){
+      btn.onclick=async function(){
+        const {error}=await sb.from('delivery_stops').delete().eq('id',btn.dataset.removestop);
+        if(error){msg.textContent=error.message;msg.className='msg err';msg.style.display='block';return;}
+        msg.textContent='Stop removed.'; msg.className='msg ok'; msg.style.display='block';
+        await loadRouteEditor(rid);
+      };
+    });
+
+    content.querySelectorAll('[data-addstop]').forEach(function(btn){
+      btn.onclick=async function(){
+        const shipId=btn.dataset.addstop;
+        const shRes=await sb.from('shipments').select('client_id').eq('id',shipId).single();
+        const sh=shRes.data;
+        const existRes=await sb.from('delivery_stops').select('seq').eq('route_id',rid).order('seq',{ascending:false}).limit(1);
+        const existing=existRes.data;
+        const nextSeq=(existing&&existing.length)?existing[0].seq+1:1;
+        const {error}=await sb.from('delivery_stops').insert({route_id:rid, shipment_id:shipId, client_id:sh && sh.client_id, seq:nextSeq, status:'pending'});
+        if(error){msg.textContent=error.message;msg.className='msg err';msg.style.display='block';return;}
+        msg.textContent='Stop added.'; msg.className='msg ok'; msg.style.display='block';
+        await loadRouteEditor(rid);
+      };
+    });
+
+    document.getElementById('ed_reopt').onclick=async function(){
+      const stopsRes=await sb.from('delivery_stops').select('id,shipment_id').eq('route_id',rid).order('seq');
+      const stops=stopsRes.data||[];
+      const ids=stops.map(function(s){return s.shipment_id;});
+      if(!ids.length){alert('No stops to optimize');return;}
+      msg.textContent='Re-optimizing...'; msg.className='msg ok'; msg.style.display='block';
+      try {
+        const result=await window.optimizeShipments(ids);
+        for(let i=0;i<result.finalIds.length;i++){
+          const shipId=result.finalIds[i];
+          const stop=stops.find(function(s){return s.shipment_id===shipId;});
+          if(stop) await sb.from('delivery_stops').update({seq:i+1}).eq('id',stop.id);
+        }
+        if(result.totalDistM>0) await sb.from('delivery_routes').update({total_distance_m:result.totalDistM}).eq('id',rid);
+        msg.textContent='Re-optimized. '+result.finalIds.length+' stops reordered.';
+        msg.className='msg ok'; msg.style.display='block';
+        await loadRouteEditor(rid);
+      } catch(e){
+        msg.textContent='Re-optimize error: '+e.message; msg.className='msg err'; msg.style.display='block';
+      }
+    };
+
+    document.getElementById('ed_done').onclick=async function(){ await loadDelivery(); };
+  }
+
+  // ---------- Optimization function (top-level) ----------
+  window.optimizeShipments = async function(ids){
+    const {data:shipments}=await sb.from('shipments').select('id,carrier,orders(id,ship_to_address,ship_to_lat,ship_to_lon)').in('id',ids);
+    const shippingStops=(shipments||[]).filter(sh=>sh.carrier && sh.carrier!=='CHKPS Route');
+    const deliveryStops=(shipments||[]).filter(sh=>!sh.carrier || sh.carrier==='CHKPS Route');
+
+    for(const sh of deliveryStops){
+      const o=sh.orders;
+      if(o && (o.ship_to_lat==null || o.ship_to_lon==null) && o.ship_to_address){
+        try {
+          const r=await fetch(cfg.SUPABASE_URL+'/functions/v1/geocode?q='+encodeURIComponent(o.ship_to_address));
+          const j=await r.json();
+          const f=j && j.features && j.features[0];
+          if(f && f.geometry && f.geometry.coordinates){
+            const lon=f.geometry.coordinates[0], lat=f.geometry.coordinates[1];
+            await sb.from('orders').update({ship_to_lat:lat,ship_to_lon:lon}).eq('id',o.id);
+            o.ship_to_lat=lat; o.ship_to_lon=lon;
+          }
+        } catch(e){}
+        await new Promise(res=>setTimeout(res,300));
+      }
+    }
+
+    const pickupSel=document.getElementById('rd_pickup');
+    const pickupOpt=pickupSel ? pickupSel.options[pickupSel.selectedIndex] : null;
+    const pickupLat=pickupOpt ? parseFloat(pickupOpt.dataset.lat) : null;
+    const pickupLon=pickupOpt ? parseFloat(pickupOpt.dataset.lon) : null;
+    const hasPickup = pickupLat!=null && !isNaN(pickupLat) && pickupLon!=null && !isNaN(pickupLon);
+
+    const withCoords=deliveryStops.filter(sh=>sh.orders && sh.orders.ship_to_lat!=null && sh.orders.ship_to_lon!=null);
+    const withoutCoords=deliveryStops.filter(sh=>!(sh.orders && sh.orders.ship_to_lat!=null && sh.orders.ship_to_lon!=null));
+    let optimizedDeliveryIds=[];
+
+    if (withCoords.length === 0) {
+      optimizedDeliveryIds = [];
+    } else if (withCoords.length === 1) {
+      optimizedDeliveryIds = [withCoords[0].id];
+    } else {
+      const coordPoints = [];
+      if (hasPickup) coordPoints.push(pickupLon+','+pickupLat);
+      withCoords.forEach(function(sh){ coordPoints.push(sh.orders.ship_to_lon+','+sh.orders.ship_to_lat); });
+
+      const tableUrl = 'https://osrm.chkps.co/table/v1/driving/'+coordPoints.join(';')+'?annotations=distance';
+      const tableRes = await fetch(tableUrl);
+      const tableData = await tableRes.json();
+      if (!tableData || tableData.code !== 'Ok') {
+        throw new Error('OSRM table failed: ' + (tableData && tableData.message || tableData && tableData.code));
+      }
+      const dist = tableData.distances;
+
+      const deliveryCoordIndices = hasPickup
+        ? Array.from({length: withCoords.length}, function(_, i){ return i + 1; })
+        : Array.from({length: withCoords.length}, function(_, i){ return i; });
+
+      const visited = new Set();
+      const order = [];
+      let current;
+      if (hasPickup) { current = 0; visited.add(0); }
+      else { current = 0; visited.add(0); order.push(0); }
+
+      while (order.length < withCoords.length) {
+        let bestIdx = -1, bestDist = Infinity;
+        for (const ci of deliveryCoordIndices) {
+          if (visited.has(ci)) continue;
+          const d = dist[current][ci];
+          if (d != null && d < bestDist) { bestDist = d; bestIdx = ci; }
+        }
+        if (bestIdx === -1) break;
+        visited.add(bestIdx);
+        const deliveryIdx = hasPickup ? bestIdx - 1 : bestIdx;
+        order.push(deliveryIdx);
+        current = bestIdx;
+      }
+      optimizedDeliveryIds = order.map(function(i){ return withCoords[i].id; });
+    }
+    const finalDeliveryIds = optimizedDeliveryIds.concat(withoutCoords.map(function(sh){ return sh.id; }));
+    const finalIds = shippingStops.map(function(sh){ return sh.id; }).concat(finalDeliveryIds);
+
+    let totalDistM = 0;
+    if (withCoords.length > 0 && dist) {
+      const visitCoordIndices = [];
+      if (hasPickup) visitCoordIndices.push(0);
+      for (const dId of optimizedDeliveryIds) {
+        const wi = withCoords.findIndex(function(sh){ return sh.id === dId; });
+        visitCoordIndices.push(hasPickup ? wi + 1 : wi);
+      }
+      for (let i = 0; i < visitCoordIndices.length - 1; i++) {
+        const a = visitCoordIndices[i];
+        const b = visitCoordIndices[i + 1];
+        if (dist[a] && dist[a][b] != null) totalDistM += dist[a][b];
+      }
+    }
+
+    return { finalIds: finalIds, totalDistM: totalDistM };
+  };
+
   // ---------- Delivery ----------
   async function loadDelivery(){
     if(!sb){content.textContent='Configuration missing';return;}
@@ -600,7 +787,7 @@
     const {data:routes}=await sb.from('delivery_routes').select('id,route_date,driver,status,total_distance_m').order('route_date',{ascending:false}).limit(20);
     if(routes&&routes.length){
       html+='<table><tr><th>Date</th><th>Driver</th><th>Status</th><th>Mileage</th><th></th></tr>';
-      routes.forEach(r=>{ const mi = r.total_distance_m ? (r.total_distance_m/1609.34).toFixed(1)+' mi' : '—'; html+=`<tr><td>${r.route_date}</td><td>${r.driver||''}</td><td><span class="badge">${r.status}</span></td><td>${mi}</td><td><button class="small" data-route="${r.id}">Complete</button></td></tr>`; });
+      routes.forEach(r=>{ const mi = r.total_distance_m ? (r.total_distance_m/1609.34).toFixed(1)+' mi' : '—'; html+=`<tr><td>${r.route_date}</td><td>${r.driver||''}</td><td><span class="badge">${r.status}</span></td><td>${mi}</td><td><button class="small" data-edit="${r.id}">Edit</button> <button class="small" data-reopt="${r.id}">Re-optimize</button> <button class="small" data-route="${r.id}">Complete</button></td></tr>`; });
       html+='</table>';
     } else { html+='<p class="muted">No routes yet.</p>'; }
     content.innerHTML=html;
@@ -622,6 +809,36 @@
     };
     content.querySelectorAll('[data-route]').forEach(btn=>{
       btn.onclick=async()=>{ const {error}=await sb.rpc('complete_delivery_route',{p_route_id:btn.dataset.route}); if(error){alert(error.message);return;} await loadDelivery(); };
+    });
+    content.querySelectorAll('[data-reopt]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const rid=btn.dataset.reopt;
+        const msg=document.getElementById('rd_msg');
+        msg.textContent='Re-optimizing...'; msg.className='msg ok'; msg.style.display='block';
+        try {
+          const {data:stops}=await sb.from('delivery_stops').select('id,shipment_id').eq('route_id',rid).order('seq');
+          const ids=(stops||[]).map(s=>s.shipment_id);
+          if(!ids.length){alert('No stops to optimize');return;}
+          const result=await window.optimizeShipments(ids);
+          for(let i=0;i<result.finalIds.length;i++){
+            const shipId=result.finalIds[i];
+            const stop=(stops||[]).find(s=>s.shipment_id===shipId);
+            if(stop) await sb.from('delivery_stops').update({seq:i+1}).eq('id',stop.id);
+          }
+          if(result.totalDistM>0) await sb.from('delivery_routes').update({total_distance_m:result.totalDistM}).eq('id',rid);
+          msg.textContent='Route re-optimized. '+result.finalIds.length+' stops reordered.';
+          msg.className='msg ok'; msg.style.display='block';
+          await loadDelivery();
+        } catch(e){
+          msg.textContent='Re-optimize error: '+e.message; msg.className='msg err'; msg.style.display='block';
+        }
+      };
+    });
+    content.querySelectorAll('[data-edit]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const rid=btn.dataset.edit;
+        await loadRouteEditor(rid);
+      };
     });
 
     const optBtn=document.getElementById('rd_optimize');
