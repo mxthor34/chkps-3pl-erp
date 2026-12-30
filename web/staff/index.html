@@ -737,16 +737,6 @@
         const finalDeliveryIds = [...optimizedDeliveryIds, ...withoutCoords.map(sh => sh.id)];
         // shipping stops first (front-loaded, dropped at UPS), then optimized delivery stops
         const finalIds = [...shippingStops.map(sh => sh.id), ...finalDeliveryIds];
-        const pickupId = document.getElementById('rd_pickup').value || null;
-        const {data, error} = await sb.rpc('build_delivery_route', {
-          p_route_date: document.getElementById('rd_date').value,
-          p_driver: document.getElementById('rd_driver').value,
-          p_shipment_ids: finalIds,
-          p_pickup_warehouse_id: pickupId
-        });
-
-        // shipping stops first (front-loaded, dropped at UPS), then optimized delivery stops
-        const finalIds=[...shippingStops.map(sh=>sh.id), ...finalDeliveryIds];
 
         // compute total distance for delivery portion from the OSRM distance matrix
         let totalDistM = 0;
@@ -764,8 +754,14 @@
           }
         }
 
-        const pickupId=document.getElementById('rd_pickup').value||null;
-        const {data,error}=await sb.rpc('build_delivery_route',{p_route_date:document.getElementById('rd_date').value, p_driver:document.getElementById('rd_driver').value, p_shipment_ids:finalIds, p_pickup_warehouse_id:pickupId, p_total_distance_m: totalDistM > 0 ? totalDistM : null});
+        const pickupId = document.getElementById('rd_pickup').value || null;
+        const {data, error} = await sb.rpc('build_delivery_route', {
+          p_route_date: document.getElementById('rd_date').value,
+          p_driver: document.getElementById('rd_driver').value,
+          p_shipment_ids: finalIds,
+          p_pickup_warehouse_id: pickupId,
+          p_total_distance_m: totalDistM > 0 ? totalDistM : null
+        });
 
         if(error){msg.textContent=error.message;msg.className='msg err';msg.style.display='block';return;}
         const mi = data.total_distance_m ? (data.total_distance_m/1609.34).toFixed(1)+' mi' : '';
