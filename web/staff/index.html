@@ -689,11 +689,9 @@
       }
     }
 
-    const pickupSel=document.getElementById('rd_pickup');
-    const pickupOpt=pickupSel ? pickupSel.options[pickupSel.selectedIndex] : null;
-    const pickupLat=pickupOpt ? parseFloat(pickupOpt.dataset.lat) : null;
-    const pickupLon=pickupOpt ? parseFloat(pickupOpt.dataset.lon) : null;
-    const hasPickup = pickupLat!=null && !isNaN(pickupLat) && pickupLon!=null && !isNaN(pickupLon);
+    const hasPickup = false; // total mileage = delivery stops only (user preference)
+    const pickupLat = null;
+    const pickupLon = null;
 
     const withCoords=deliveryStops.filter(sh=>sh.orders && sh.orders.ship_to_lat!=null && sh.orders.ship_to_lon!=null);
     const withoutCoords=deliveryStops.filter(sh=>!(sh.orders && sh.orders.ship_to_lat!=null && sh.orders.ship_to_lon!=null));
@@ -706,7 +704,6 @@
       optimizedDeliveryIds = [withCoords[0].id];
     } else {
       const coordPoints = [];
-      if (hasPickup) coordPoints.push(pickupLon+','+pickupLat);
       withCoords.forEach(function(sh){ coordPoints.push(sh.orders.ship_to_lon+','+sh.orders.ship_to_lat); });
 
       const tableUrl = 'https://osrm.chkps.co/table/v1/driving/'+coordPoints.join(';')+'?annotations=distance';
@@ -717,15 +714,13 @@
       }
       distMatrix = tableData.distances;
 
-      const deliveryCoordIndices = hasPickup
-        ? Array.from({length: withCoords.length}, function(_, i){ return i + 1; })
-        : Array.from({length: withCoords.length}, function(_, i){ return i; });
+      const deliveryCoordIndices = Array.from({length: withCoords.length}, function(_, i){ return i; });
 
       const visited = new Set();
       const order = [];
-      let current;
-      if (hasPickup) { current = 0; visited.add(0); }
-      else { current = 0; visited.add(0); order.push(0); }
+      let current = 0;
+      visited.add(0);
+      order.push(0);
 
       while (order.length < withCoords.length) {
         let bestIdx = -1, bestDist = Infinity;
@@ -736,8 +731,7 @@
         }
         if (bestIdx === -1) break;
         visited.add(bestIdx);
-        const deliveryIdx = hasPickup ? bestIdx - 1 : bestIdx;
-        order.push(deliveryIdx);
+        order.push(bestIdx);
         current = bestIdx;
       }
       optimizedDeliveryIds = order.map(function(i){ return withCoords[i].id; });
@@ -748,10 +742,9 @@
     let totalDistM = 0;
     if (withCoords.length > 1) {
       const visitCoordIndices = [];
-      if (hasPickup) visitCoordIndices.push(0);
       for (const dId of optimizedDeliveryIds) {
         const wi = withCoords.findIndex(function(sh){ return sh.id === dId; });
-        visitCoordIndices.push(hasPickup ? wi + 1 : wi);
+        visitCoordIndices.push(wi);
       }
       for (let i = 0; i < visitCoordIndices.length - 1; i++) {
         const a = visitCoordIndices[i];
