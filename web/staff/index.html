@@ -646,9 +646,13 @@
       const stops=stopsRes.data||[];
       const ids=stops.map(function(s){return s.shipment_id;});
       if(!ids.length){alert('No stops to optimize');return;}
+      // Fetch route's pickup warehouse for distance calculation
+      const routeRes=await sb.from('delivery_routes').select('pickup_warehouse_id,warehouses(lat,lon)').eq('id',rid).single();
+      const pw=routeRes.data && routeRes.data.warehouses;
+      const pickupOverride = (pw && pw.lat != null && pw.lon != null) ? {lat: pw.lat, lon: pw.lon} : null;
       msg.textContent='Re-optimizing...'; msg.className='msg ok'; msg.style.display='block';
       try {
-        const result=await window.optimizeShipments(ids);
+        const result=await window.optimizeShipments(ids, pickupOverride);
         for(let i=0;i<result.finalIds.length;i++){
           const shipId=result.finalIds[i];
           const stop=stops.find(function(s){return s.shipment_id===shipId;});
@@ -667,7 +671,8 @@
   }
 
   // ---------- Optimization function (top-level) ----------
-  window.optimizeShipments = async function(ids){
+  // pickupOverride: optional {lat, lon} to include pickup-to-first-stop distance
+  window.optimizeShipments = async function(ids, pickupOverride){
     const {data:shipments}=await sb.from('shipments').select('id,carrier,orders(id,ship_to_address,ship_to_lat,ship_to_lon)').in('id',ids);
     const shippingStops=(shipments||[]).filter(sh=>sh.carrier && sh.carrier!=='CHKPS Route');
     const deliveryStops=(shipments||[]).filter(sh=>!sh.carrier || sh.carrier==='CHKPS Route');
@@ -689,9 +694,17 @@
       }
     }
 
-    const hasPickup = false; // total mileage = delivery stops only (user preference)
-    const pickupLat = null;
-    const pickupLon = null;
+    // Resolve pickup: use override (from route editor) or fall back to rd_pickup dropdown
+    let pickupLat = null, pickupLon = null, hasPickup = false;
+    if (pickupOverride && pickupOverride.lat != null && pickupOverride.lon != null) {
+      pickupLat = pickupOverride.lat; pickupLon = pickupOverride.lon; hasPickup = true;
+    } else {
+      const pickupSel=document.getElementById('rd_pickup');
+      const pickupOpt=pickupSel ? pickupSel.options[pickupSel.selectedIndex] : null;
+      pickupLat=pickupOpt ? parseFloat(pickupOpt.dataset.lat) : null;
+      pickupLon=pickupOpt ? parseFloat(pickupOpt.dataset.lon) : null;
+      hasPickup = pickupLat!=null && !isNaN(pickupLat) && pickupLon!=null && !isNaN(pickupLon);
+    }
 
     const withCoords=deliveryStops.filter(sh=>sh.orders && sh.orders.ship_to_lat!=null && sh.orders.ship_to_lon!=null);
     const withoutCoords=deliveryStops.filter(sh=>!(sh.orders && sh.orders.ship_to_lat!=null && sh.orders.ship_to_lon!=null));
@@ -704,6 +717,7 @@
       optimizedDeliveryIds = [withCoords[0].id];
     } else {
       const coordPoints = [];
+      if (hasPickup) coordPoints.push(pickupLon+','+pickupLat);
       withCoords.forEach(function(sh){ coordPoints.push(sh.orders.ship_to_lon+','+sh.orders.ship_to_lat); });
 
       const tableUrl = 'https://osrm.chkps.co/table/v1/driving/'+coordPoints.join(';')+'?annotations=distance';
@@ -714,13 +728,15 @@
       }
       distMatrix = tableData.distances;
 
-      const deliveryCoordIndices = Array.from({length: withCoords.length}, function(_, i){ return i; });
+      const deliveryCoordIndices = hasPickup
+        ? Array.from({length: withCoords.length}, function(_, i){ return i + 1; })
+        : Array.from({length: withCoords.length}, function(_, i){ return i; });
 
       const visited = new Set();
       const order = [];
-      let current = 0;
-      visited.add(0);
-      order.push(0);
+      let current;
+      if (hasPickup) { current = 0; visited.add(0); }
+      else { current = 0; visited.add(0); order.push(0); }
 
       while (order.length < withCoords.length) {
         let bestIdx = -1, bestDist = Infinity;
@@ -731,7 +747,8 @@
         }
         if (bestIdx === -1) break;
         visited.add(bestIdx);
-        order.push(bestIdx);
+        const deliveryIdx = hasPickup ? bestIdx - 1 : bestIdx;
+        order.push(deliveryIdx);
         current = bestIdx;
       }
       optimizedDeliveryIds = order.map(function(i){ return withCoords[i].id; });
@@ -740,11 +757,12 @@
     const finalIds = shippingStops.map(function(sh){ return sh.id; }).concat(finalDeliveryIds);
 
     let totalDistM = 0;
-    if (withCoords.length > 1) {
+    if (withCoords.length > 0 && distMatrix) {
       const visitCoordIndices = [];
+      if (hasPickup) visitCoordIndices.push(0);
       for (const dId of optimizedDeliveryIds) {
         const wi = withCoords.findIndex(function(sh){ return sh.id === dId; });
-        visitCoordIndices.push(wi);
+        visitCoordIndices.push(hasPickup ? wi + 1 : wi);
       }
       for (let i = 0; i < visitCoordIndices.length - 1; i++) {
         const a = visitCoordIndices[i];
@@ -813,7 +831,10 @@
           const {data:stops}=await sb.from('delivery_stops').select('id,shipment_id').eq('route_id',rid).order('seq');
           const ids=(stops||[]).map(s=>s.shipment_id);
           if(!ids.length){alert('No stops to optimize');return;}
-          const result=await window.optimizeShipments(ids);
+          const routeRes=await sb.from('delivery_routes').select('pickup_warehouse_id,warehouses(lat,lon)').eq('id',rid).single();
+          const pw=routeRes.data && routeRes.data.warehouses;
+          const pickupOverride = (pw && pw.lat != null && pw.lon != null) ? {lat: pw.lat, lon: pw.lon} : null;
+          const result=await window.optimizeShipments(ids, pickupOverride);
           for(let i=0;i<result.finalIds.length;i++){
             const shipId=result.finalIds[i];
             const stop=(stops||[]).find(s=>s.shipment_id===shipId);
